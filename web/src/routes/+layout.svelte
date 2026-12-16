@@ -1,4 +1,7 @@
 <script lang="ts">
+	import '@fontsource-variable/fraunces';
+	import '@fontsource-variable/instrument-sans';
+	import '@fontsource-variable/jetbrains-mono';
 	import favicon from '#lib/assets/favicon.svg';
 	import type { LayoutProps } from './$types';
 
