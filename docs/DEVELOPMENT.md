@@ -19,4 +19,17 @@ cd lyrebird
 cp config.example.yml config.yml
 # edit config.yml — set library.music_root and data_dir
 
-go run ./cmd/server --config config.yml
+go run ./cmd/server --config config.yml 
+```
+
+
+## Building the web UI
+
+The Go server embeds the SvelteKit build into the binary. You need to
+build the web app once (and after any `web/` change) before `go build`:
+
+```bash
+cd web
+npm ci        # first time only
+npm run build
+cd ..

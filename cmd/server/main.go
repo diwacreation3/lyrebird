@@ -7,6 +7,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
@@ -22,6 +23,8 @@ import (
 	"github.com/diwacreation3/lyrebird/internal/config"
 	"github.com/diwacreation3/lyrebird/internal/db"
 	"github.com/diwacreation3/lyrebird/internal/scan"
+	"github.com/diwacreation3/lyrebird/internal/webui"
+	"github.com/diwacreation3/lyrebird/web"
 )
 
 var version = "0.1.0-dev"
@@ -120,7 +123,12 @@ func run() int {
 		Sessions:  sessions,
 	}
 	apiHandler.Register(mux)
-
+	staticFS, err := fs.Sub(web.BuildFS, "build")
+	if err != nil {
+		slog.Error("web build missing from binary", "err", err)
+		return 1
+	}
+	mux.Handle("GET /", &webui.StaticHandler{FS: staticFS})
 	srv := &http.Server{
 		Handler:           mux,
 		ReadHeaderTimeout: 10 * time.Second,
