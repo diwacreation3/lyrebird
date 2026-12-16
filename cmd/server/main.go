@@ -18,12 +18,12 @@ import (
 	"time"
 
 	"github.com/diwacreation3/lyrebird/internal/api"
+	"github.com/diwacreation3/lyrebird/internal/auth"
 	"github.com/diwacreation3/lyrebird/internal/config"
 	"github.com/diwacreation3/lyrebird/internal/db"
 	"github.com/diwacreation3/lyrebird/internal/scan"
 )
 
-// version is overridden at build time via -ldflags.
 var version = "0.1.0-dev"
 
 func main() {
@@ -95,6 +95,18 @@ func run() int {
 		return 0
 	}
 
+	// Bootstrap admin user on first run (server mode only; --scan skips this).
+	created, err := auth.BootstrapAdmin(context.Background(), database, cfg.Admin.Username, cfg.Admin.PasswordHash)
+	if err != nil {
+		slog.Error("admin bootstrap failed", "err", err)
+		return 1
+	}
+	if created {
+		slog.Info("first-run admin created; ADMIN_PASSWORD env will be ignored on subsequent starts")
+	}
+
+	sessions := auth.NewManager(database, cfg.Auth.CookieSecure, cfg.Auth.SessionTTL.Std())
+
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -104,8 +116,10 @@ func run() int {
 	apiHandler := &api.Handler{
 		DB:        database,
 		CoversDir: filepath.Join(cfg.DataDir, "covers"),
+		Sessions:  sessions,
 	}
 	apiHandler.Register(mux)
+
 	srv := &http.Server{
 		Handler:           mux,
 		ReadHeaderTimeout: 10 * time.Second,
@@ -118,7 +132,6 @@ func run() int {
 	}
 	slog.Info("listening", "addr", ln.Addr().String())
 
-	// Background scan on start (if enabled). Doesn't block HTTP serving.
 	bgCtx, bgCancel := context.WithCancel(context.Background())
 	defer bgCancel()
 
