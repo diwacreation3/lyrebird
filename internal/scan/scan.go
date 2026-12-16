@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"os"
 	"path/filepath"
 	"time"
 
@@ -19,12 +20,14 @@ import (
 
 // Stats is what a scan reports back.
 type Stats struct {
-	FilesSeen    int
-	FilesSkipped int
-	FilesIndexed int
-	FilesDeleted int
-	Errors       []string
-	DurationMs   int64
+	FilesSeen     int
+	FilesSkipped  int
+	FilesIndexed  int
+	FilesDeleted  int
+	CoversWritten int
+	LyricsWritten int
+	Errors        []string
+	DurationMs    int64
 }
 
 // Options controls a scan.
@@ -40,9 +43,10 @@ func DefaultOptions() Options {
 
 // Scanner walks a root and updates the DB.
 type Scanner struct {
-	DB   *sql.DB
-	Root string
-	Opts Options
+	DB        *sql.DB
+	Root      string
+	CoversDir string // where to write cover files; empty = skip cover handling
+	Opts      Options
 }
 
 // Run walks Root and syncs the DB. Blocks until done or ctx is cancelled.
@@ -56,6 +60,12 @@ func (s *Scanner) Run(ctx context.Context) (*Stats, error) {
 	}
 	if s.Opts.BatchSize <= 0 {
 		s.Opts.BatchSize = DefaultOptions().BatchSize
+	}
+
+	if s.CoversDir != "" {
+		if err := os.MkdirAll(s.CoversDir, 0o755); err != nil {
+			return stats, fmt.Errorf("create covers dir %s: %w", s.CoversDir, err)
+		}
 	}
 
 	// 1. Collect candidate files from disk.
@@ -93,8 +103,7 @@ func (s *Scanner) Run(ctx context.Context) (*Stats, error) {
 		if end > len(paths) {
 			end = len(paths)
 		}
-		batch := paths[start:end]
-		if err := s.indexBatch(ctx, batch, stats); err != nil {
+		if err := s.indexBatch(ctx, paths[start:end], stats); err != nil {
 			return stats, err
 		}
 	}
@@ -112,6 +121,8 @@ func (s *Scanner) Run(ctx context.Context) (*Stats, error) {
 		"seen", stats.FilesSeen,
 		"indexed", stats.FilesIndexed,
 		"deleted", stats.FilesDeleted,
+		"covers_written", stats.CoversWritten,
+		"lyrics_written", stats.LyricsWritten,
 		"errors", len(stats.Errors),
 		"duration_ms", stats.DurationMs,
 	)
@@ -125,7 +136,7 @@ func (s *Scanner) indexBatch(ctx context.Context, paths []string, stats *Stats) 
 	}
 	defer tx.Rollback()
 
-	stmt, err := tx.PrepareContext(ctx, `
+	trackStmt, err := tx.PrepareContext(ctx, `
 		INSERT INTO tracks
 			(id, path, size, mtime, format, title, artist, album, album_artist,
 			 track_no, disc_no, year, genre, added_at, updated_at, deleted_at)
@@ -147,9 +158,43 @@ func (s *Scanner) indexBatch(ctx context.Context, paths []string, stats *Stats) 
 			deleted_at = NULL
 	`)
 	if err != nil {
-		return fmt.Errorf("prepare upsert: %w", err)
+		return fmt.Errorf("prepare track upsert: %w", err)
 	}
-	defer stmt.Close()
+	defer trackStmt.Close()
+
+	coverStmt, err := tx.PrepareContext(ctx, `
+		INSERT OR IGNORE INTO covers (hash, mime, file_path, added_at)
+		VALUES (?, ?, ?, strftime('%s','now'))
+	`)
+	if err != nil {
+		return fmt.Errorf("prepare cover upsert: %w", err)
+	}
+	defer coverStmt.Close()
+
+	trackCoverStmt, err := tx.PrepareContext(ctx, `
+		INSERT INTO track_cover (track_id, cover_hash, source)
+		VALUES (?, ?, ?)
+		ON CONFLICT(track_id) DO UPDATE SET
+			cover_hash = excluded.cover_hash,
+			source = excluded.source
+	`)
+	if err != nil {
+		return fmt.Errorf("prepare track_cover upsert: %w", err)
+	}
+	defer trackCoverStmt.Close()
+
+	lyricsStmt, err := tx.PrepareContext(ctx, `
+		INSERT INTO track_lyrics (track_id, lrc, source, updated_at)
+		VALUES (?, ?, ?, strftime('%s','now'))
+		ON CONFLICT(track_id) DO UPDATE SET
+			lrc = excluded.lrc,
+			source = excluded.source,
+			updated_at = strftime('%s','now')
+	`)
+	if err != nil {
+		return fmt.Errorf("prepare lyrics upsert: %w", err)
+	}
+	defer lyricsStmt.Close()
 
 	for _, path := range paths {
 		if ctx.Err() != nil {
@@ -164,19 +209,46 @@ func (s *Scanner) indexBatch(ctx context.Context, paths []string, stats *Stats) 
 		relPath := normalizePath(s.Root, path)
 		id := trackIDForPath(relPath)
 
-		_, err = stmt.ExecContext(ctx,
+		if _, err := trackStmt.ExecContext(ctx,
 			id, relPath, meta.Size, meta.Mtime, meta.Format,
 			nullableString(meta.Title), nullableString(meta.Artist),
 			nullableString(meta.Album), nullableString(meta.AlbumArtist),
 			nullableInt(meta.TrackNo), nullableInt(meta.DiscNo),
 			nullableInt(meta.Year), nullableString(meta.Genre),
-		)
-		if err != nil {
+		); err != nil {
 			stats.FilesSkipped++
 			stats.Errors = append(stats.Errors, fmt.Sprintf("upsert %s: %v", relPath, err))
 			continue
 		}
 		stats.FilesIndexed++
+
+		// Cover: write file, upsert row, link track->cover.
+		if len(meta.Cover) > 0 && s.CoversDir != "" {
+			hash := sha256Hex(meta.Cover)
+			coverPath := filepath.Join(s.CoversDir, hash)
+			if err := ensureCoverFile(coverPath, meta.Cover); err != nil {
+				stats.Errors = append(stats.Errors, fmt.Sprintf("write cover %s: %v", coverPath, err))
+			} else {
+				if _, err := coverStmt.ExecContext(ctx, hash, meta.CoverMime, coverPath); err != nil {
+					stats.Errors = append(stats.Errors, fmt.Sprintf("upsert cover %s: %v", hash, err))
+				} else {
+					if _, err := trackCoverStmt.ExecContext(ctx, id, hash, meta.CoverSource); err != nil {
+						stats.Errors = append(stats.Errors, fmt.Sprintf("link cover %s: %v", id, err))
+					} else {
+						stats.CoversWritten++
+					}
+				}
+			}
+		}
+
+		// Lyrics
+		if meta.Lyrics != "" {
+			if _, err := lyricsStmt.ExecContext(ctx, id, meta.Lyrics, meta.LyricsSource); err != nil {
+				stats.Errors = append(stats.Errors, fmt.Sprintf("upsert lyrics %s: %v", id, err))
+			} else {
+				stats.LyricsWritten++
+			}
+		}
 	}
 
 	if err := tx.Commit(); err != nil {
@@ -239,9 +311,25 @@ func normalizePath(root, full string) string {
 }
 
 func trackIDForPath(relPath string) string {
-	// SHA-256 of the path, first 8 bytes (16 hex chars). Collision-free in practice.
 	h := sha256.Sum256([]byte(relPath))
 	return fmt.Sprintf("trk_%x", h[:8])
+}
+
+func sha256Hex(b []byte) string {
+	sum := sha256.Sum256(b)
+	return fmt.Sprintf("%x", sum)
+}
+
+func ensureCoverFile(path string, data []byte) error {
+	if _, err := os.Stat(path); err == nil {
+		return nil
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(path, data, 0o644)
 }
 
 func nullableString(s string) sql.NullString {
