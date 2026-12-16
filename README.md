@@ -14,9 +14,9 @@ player, and admin UI.
 
 ## Quick start (Docker)
 
-> The image is published to `ghcr.io/diwacreation3/lyrebird` by CI on every
-> `main` push (`:edge`) and every `v*` tag (`:latest`, `:vX.Y.Z`).
-
+> Published image arrives with the first release (v0.1.0), after the core
+> feature set is working — see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+> Until then, build from source.
 ```bash
 # 1. grab the example files
 curl -O https://raw.githubusercontent.com/diwacreation3/lyrebird/main/config.example.yml
