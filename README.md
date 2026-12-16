@@ -3,21 +3,36 @@
 Self-hosted music streaming server. One binary, one config, no bloat.
 
 - Local-first library: point at a folder, get a music server
-- Lyrics with line-by-line highlighting (LRC + embedded)
+- Lyrics with line-by-line highlighting (LRC + embedded USLT)
 - Multi-user playlists and personal state (favorites, play history, top artists)
 - FLAC, MP3, Opus, M4A served via plain HTTP range requests
 - Sync-ready API for a future Kotlin client
 
-**Status:** in development — milestone M0 (scaffold)
+**Status:** M0 complete (scaffold, config loader, SQLite, `/healthz`).
+Not yet usable for playback — milestones M1–M5 land the scanner, auth,
+player, and admin UI.
 
-## Quick start
+## Quick start (Docker)
 
-TBD (arrives with the Docker image in M0).
+> The image is published to `ghcr.io/diwacreation3/lyrebird` by CI on every
+> `main` push (`:edge`) and every `v*` tag (`:latest`, `:vX.Y.Z`).
 
-## Development
+```bash
+# 1. grab the example files
+curl -O https://raw.githubusercontent.com/diwacreation3/lyrebird/main/config.example.yml
+curl -O https://raw.githubusercontent.com/diwacreation3/lyrebird/main/docker-compose.yml.example
+mv config.example.yml config.yml
+mv docker-compose.yml.example docker-compose.yml
 
-TBD — see `docs/DEVELOPMENT.md` (coming in this milestone).
+# 2. edit config.yml and docker-compose.yml
+#    - point ./music at your library
+#    - point data_dir at ./data (or anywhere writable)
 
-## License
+# 3. bootstrap admin (first boot only)
+export ADMIN_PASSWORD=$(openssl rand -base64 24)
+echo "admin password: $ADMIN_PASSWORD"
 
-GPL-2.0-or-later — see `LICENSE`.
+# 4. run
+mkdir -p data
+sudo chown -R 65532:65532 data        # distroless nonroot UID
+docker compose up -d
