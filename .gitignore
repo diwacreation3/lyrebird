@@ -1,0 +1,19 @@
+# Build output
+/bin/
+/web/build/
+/web/node_modules/
+/web/.svelte-kit/
+
+# Runtime data and local config
+/data/
+/config.yml
+
+# Editor / OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Test
+coverage.out

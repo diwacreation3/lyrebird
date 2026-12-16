@@ -1,0 +1,35 @@
+# Lyrebird configuration.
+# Copy to config.yml and edit.
+# Any key can be overridden with env: LYREBIRD_<SECTION>_<KEY>
+# e.g. LYREBIRD_SERVER_LISTEN=127.0.0.1:9999
+
+server:
+  listen: 0.0.0.0:8080
+  public_url: ""                       # optional, e.g. https://music.example.com
+
+data_dir: /data                        # writable: db, covers, sessions, cache
+
+library:
+  music_root: /music                   # scanned recursively
+  scan_on_start: true
+  scan_interval: 6h                    # 0 = disable periodic rescan
+
+admin:
+  username: admin
+  # password_hash: "$argon2id$..."     # OR use ADMIN_PASSWORD / ADMIN_PASSWORD_FILE env
+
+enrichment:
+  lyrics_provider: none                # none | lrclib
+  cover_provider: none                 # none | musicbrainz
+  timeout: 5s
+
+transcode:
+  enabled: false                       # v1: false. If true, ffmpeg must be on PATH
+  cache_max_gb: 10
+
+auth:
+  session_ttl: 30d
+  cookie_secure: true                  # false only for local http dev
+
+logging:
+  level: info                          # debug | info | warn | error
