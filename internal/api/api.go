@@ -14,12 +14,15 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"github.com/diwacreation3/lyrebird/internal/auth"
 )
 
 // Handler serves the /api/v1/* endpoints.
 type Handler struct {
 	DB        *sql.DB
 	CoversDir string
+	Sessions  *auth.Manager
 }
 
 // Register attaches all API routes to the given mux.
@@ -28,6 +31,10 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/tracks/{id}", h.getTrack)
 	mux.HandleFunc("GET /api/v1/search", h.search)
 	mux.HandleFunc("GET /api/v1/covers/{hash}", h.getCover)
+
+	mux.HandleFunc("POST /api/v1/auth/login", h.login)
+	mux.HandleFunc("POST /api/v1/auth/logout", h.logout)
+	mux.HandleFunc("GET /api/v1/auth/me", h.me)
 }
 
 type apiTrack struct {

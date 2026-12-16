@@ -10,7 +10,9 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
+	"github.com/diwacreation3/lyrebird/internal/auth"
 	"github.com/diwacreation3/lyrebird/internal/db"
 	"github.com/diwacreation3/lyrebird/internal/scan"
 )
@@ -45,7 +47,22 @@ func setupAPI(t *testing.T) (*Handler, *http.ServeMux, func()) {
 		t.Fatalf("scan: %v", err)
 	}
 
-	h := &Handler{DB: database, CoversDir: coversDir}
+	// Seed a test user (alice/testpass, admin role)
+	hash, err := auth.HashPassword("testpass")
+	if err != nil {
+		database.Close()
+		t.Fatalf("hash: %v", err)
+	}
+	_, err = database.Exec(
+		`INSERT INTO users (id, username, password_hash, role, created_at) VALUES (?,?,?,?,?)`,
+		"u1", "alice", hash, "admin", time.Now().Unix())
+	if err != nil {
+		database.Close()
+		t.Fatalf("seed user: %v", err)
+	}
+
+	sessions := auth.NewManager(database, false, time.Hour)
+	h := &Handler{DB: database, CoversDir: coversDir, Sessions: sessions}
 	mux := http.NewServeMux()
 	h.Register(mux)
 
