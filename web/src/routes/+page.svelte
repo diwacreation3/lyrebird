@@ -1,11 +1,51 @@
-<main class="min-h-screen flex flex-col items-center justify-center gap-6 p-8">
-	<h1 class="font-display text-display text-ink-700">Lyrebird</h1>
-	<p class="text-ink-500 text-lg">Your shelf is waiting.</p>
-	<div class="flex flex-wrap gap-3 mt-4 justify-center">
-		<span class="px-3 py-1 rounded-md bg-accent text-accent-fg font-mono text-xs">accent</span>
-		<span class="px-3 py-1 rounded-md bg-lyre-400 text-paper-50 font-mono text-xs">lyre-400</span>
-		<span class="px-3 py-1 rounded-md bg-paper-200 text-ink-700 font-mono text-xs">paper-200</span>
-		<span class="px-3 py-1 rounded-md bg-vinyl-800 text-paper-100 font-mono text-xs">vinyl-800</span>
-		<span class="px-3 py-1 rounded-md bg-lyre-300 text-ink-900 font-mono text-xs">lyre-300</span>
+<script lang="ts">
+	import ThemeSwitcher from '../lib/components/ThemeSwitcher.svelte';
+</script>
+
+<main class="min-h-screen bg-canvas text-ink transition-colors duration-500">
+	<div class="mx-auto flex min-h-screen max-w-2xl flex-col items-center justify-center gap-8 px-6 py-16">
+		<header class="flex flex-col items-center gap-2 text-center">
+			<h1 class="font-display text-display text-ink">Lyrebird</h1>
+			<p class="text-base text-ink-muted">Your shelf is waiting.</p>
+		</header>
+
+		<ThemeSwitcher />
+
+		<section class="w-full rounded-2xl border border-line bg-surface p-5 transition-colors duration-500">
+			<div class="flex items-center gap-4">
+				<div
+					class="size-20 shrink-0 rounded-lg bg-linear-to-br from-accent to-accent-muted shadow-inner"
+					aria-hidden="true"
+				></div>
+				<div class="min-w-0 flex-1">
+					<p class="font-mono text-[10px] uppercase tracking-[0.2em] text-accent">On the turntable</p>
+					<h2 class="mt-1 truncate font-display text-2xl text-ink">Sleepless in the Orchard</h2>
+					<p class="truncate text-sm text-ink-muted">The Nightingales</p>
+				</div>
+			</div>
+
+			<div class="mt-5 h-1 w-full overflow-hidden rounded-full bg-surface-2">
+				<div class="h-full w-2/5 rounded-full bg-accent"></div>
+			</div>
+			<div class="mt-1.5 flex justify-between font-mono text-[11px] text-ink-muted">
+				<span>1:42</span>
+				<span>4:08</span>
+			</div>
+		</section>
+
+		<section class="w-full rounded-2xl border border-line bg-surface p-5 transition-colors duration-500">
+			<p class="font-mono text-[10px] uppercase tracking-[0.2em] text-ink-muted">Lyrics</p>
+			<div class="mt-3 space-y-2 font-display text-lyric">
+				<p class="text-ink-muted opacity-50">The orchard sleeps beneath the moon</p>
+				<p class="text-accent">and every leaf remembers June</p>
+				<p class="text-ink-muted opacity-50">I keep the record spinning low</p>
+			</div>
+		</section>
+
+		<div class="flex flex-wrap items-center justify-center gap-3">
+			<button class="rounded-full bg-accent px-4 py-2 text-sm font-medium text-accent-fg transition-colors duration-200">Play</button>
+			<button class="rounded-full border border-line bg-surface px-4 py-2 text-sm text-ink transition-colors duration-200">Queue</button>
+			<button class="rounded-full bg-accent-subtle px-4 py-2 text-sm text-accent-muted transition-colors duration-200">Shuffle</button>
+		</div>
 	</div>
 </main>

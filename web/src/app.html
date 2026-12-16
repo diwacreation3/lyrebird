@@ -1,9 +1,24 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dusk">
 	<head>
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
-		<meta name="text-scale" content="scale" />
+		<script>
+			(function () {
+				try {
+					var t = localStorage.getItem('lyrebird-theme');
+					if (
+						t === 'dusk' ||
+						t === 'nocturne' ||
+						t === 'velvet' ||
+						t === 'studio' ||
+						t === 'daylight'
+					) {
+						document.documentElement.dataset.theme = t;
+					}
+				} catch (e) {}
+			})();
+		</script>
 		%sveltekit.head%
 	</head>
 	<body data-sveltekit-preload-data="hover">

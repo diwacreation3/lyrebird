@@ -1,12 +1,15 @@
 @import 'tailwindcss';
 
 /*
- * Lyrebird design tokens — "Dusk Forest / Nocturne Hi-Fi".
+ * Lyrebird design tokens — themed "rooms".
  *
- * Mood: a quiet listening room at night, pale paper sleeves, deep
- * pine-charcoal shadows, eucalyptus/verdigris hi-fi dials. No brown,
- * no orange, no neon. The runtime --color-accent* vars are overwritten
- * by JS when a track starts playing so the room takes on the album's colors.
+ * Each room is a complete palette: canvas, surfaces, ink, line, accent.
+ * `data-theme` on <html> selects the room (set by an inline script in
+ * app.html before first paint, then kept in sync by lib/theme.svelte.ts).
+ *
+ * The accent is additionally overridden at runtime by the player palette
+ * engine when a track plays (inline style on <html>), so the room shifts
+ * to the album art's colors regardless of the selected theme.
  */
 @theme {
 	/* ---- fonts ---- */
@@ -14,48 +17,26 @@
 	--font-sans: 'Instrument Sans Variable', 'Instrument Sans', system-ui, sans-serif;
 	--font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, monospace;
 
-	/* ---- paper: cool ivory sleeves (light mode) ---- */
-	--color-paper-50: #faf9f5;
-	--color-paper-100: #f3f2ec;
-	--color-paper-200: #e7e4da;
-	--color-paper-300: #d6d2c7;
-	--color-paper-400: #bab5a8;
-
-	/* ---- dark room: deep pine-charcoal (not brown-black) ---- */
-	--color-vinyl-900: #0a0d0c;
-	--color-vinyl-800: #0f1312;
-	--color-vinyl-700: #161b19;
-	--color-vinyl-600: #1f2623;
-	--color-vinyl-500: #2c3532;
-	--color-vinyl-400: #46524d;
-
-	/* ---- ink: cool-charcoal text ---- */
-	--color-ink-900: #111514;
-	--color-ink-800: #181d1b;
-	--color-ink-700: #242b28;
-	--color-ink-600: #3d4642;
-	--color-ink-500: #5c6762;
-
-	/* ---- house accent: eucalyptus / verdigris teal ---- */
-	--color-lyre-300: #6fb3a9;
-	--color-lyre-400: #469487;
-	--color-lyre-500: #2d6f66;
-	--color-lyre-600: #21534c;
-	--color-lyre-700: #173b36;
-
-	/* semantic */
-	--color-danger: #b84a4a;
-	--color-success: #4f8a68;
-	--color-warning: #b8964a;
-
-	/*
-	 * Runtime accent — overwritten per track by the palette engine.
-	 * Fallback is house eucalyptus teal.
-	 */
+	/* ---- semantic colors: Dusk defaults (light) ---- */
+	--color-canvas: #f3f2ec;
+	--color-surface: #faf9f5;
+	--color-surface-2: #e7e4da;
+	--color-ink: #242b28;
+	--color-ink-muted: #5c6762;
+	--color-line: #d6d2c7;
 	--color-accent: #2d6f66;
 	--color-accent-fg: #f3f2ec;
 	--color-accent-muted: #21534c;
 	--color-accent-subtle: #dcebe8;
+
+	/* ---- semantic status ---- */
+	--color-danger: #b84a4a;
+	--color-success: #4f8a68;
+	--color-warning: #b8964a;
+
+	/* ---- physical objects ---- */
+	--color-disc: #0e1110;
+	--color-disc-shine: #3a4541;
 
 	/* ---- motion ---- */
 	--ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
@@ -87,17 +68,99 @@
 	--text-lyric--letter-spacing: -0.005em;
 }
 
+/* ------------------------------------------------------------------ */
+/* Theme: Dusk (default) — cool ivory, eucalyptus                      */
+/* ------------------------------------------------------------------ */
+html[data-theme='dusk'] {
+	color-scheme: light;
+	--color-canvas: #f3f2ec;
+	--color-surface: #faf9f5;
+	--color-surface-2: #e7e4da;
+	--color-ink: #242b28;
+	--color-ink-muted: #5c6762;
+	--color-line: #d6d2c7;
+	--color-accent: #2d6f66;
+	--color-accent-fg: #f3f2ec;
+	--color-accent-muted: #21534c;
+	--color-accent-subtle: #dcebe8;
+}
+
+/* ------------------------------------------------------------------ */
+/* Theme: Nocturne — midnight blue, pale gold                          */
+/* ------------------------------------------------------------------ */
+html[data-theme='nocturne'] {
+	color-scheme: dark;
+	--color-canvas: #0a0e17;
+	--color-surface: #101624;
+	--color-surface-2: #172030;
+	--color-ink: #e6e9f2;
+	--color-ink-muted: #8791a5;
+	--color-line: #1e2940;
+	--color-accent: #d4b46a;
+	--color-accent-fg: #0a0e17;
+	--color-accent-muted: #8a7540;
+	--color-accent-subtle: #1c2438;
+}
+
+/* ------------------------------------------------------------------ */
+/* Theme: Velvet — oxblood wine, brass                                 */
+/* ------------------------------------------------------------------ */
+html[data-theme='velvet'] {
+	color-scheme: dark;
+	--color-canvas: #140b0d;
+	--color-surface: #1c1013;
+	--color-surface-2: #281619;
+	--color-ink: #f2e7de;
+	--color-ink-muted: #b29b90;
+	--color-line: #3a2428;
+	--color-accent: #cda76c;
+	--color-accent-fg: #1a0f11;
+	--color-accent-muted: #8b6c3f;
+	--color-accent-subtle: #2c1b1d;
+}
+
+/* ------------------------------------------------------------------ */
+/* Theme: Studio — graphite, VU green                                  */
+/* ------------------------------------------------------------------ */
+html[data-theme='studio'] {
+	color-scheme: dark;
+	--color-canvas: #101214;
+	--color-surface: #171a1d;
+	--color-surface-2: #20252a;
+	--color-ink: #e8e6e1;
+	--color-ink-muted: #98a0a6;
+	--color-line: #2b3136;
+	--color-accent: #5fbf8a;
+	--color-accent-fg: #0c1210;
+	--color-accent-muted: #3c7c5c;
+	--color-accent-subtle: #1a2621;
+}
+
+/* ------------------------------------------------------------------ */
+/* Theme: Daylight — warm paper, dusty blue                            */
+/* ------------------------------------------------------------------ */
+html[data-theme='daylight'] {
+	color-scheme: light;
+	--color-canvas: #f7f4ee;
+	--color-surface: #fffdf8;
+	--color-surface-2: #ece6da;
+	--color-ink: #2b2620;
+	--color-ink-muted: #6a6157;
+	--color-line: #ddd3c3;
+	--color-accent: #3f6b8a;
+	--color-accent-fg: #f7f4ee;
+	--color-accent-muted: #2f5069;
+	--color-accent-subtle: #dde8ef;
+}
+
 @layer base {
 	html {
-		color-scheme: light dark;
 		font-family: var(--font-sans);
-		color: var(--color-ink-700);
-		background-color: var(--color-paper-100);
-	}
-
-	html[data-theme='dark'] {
-		color: #e9ece8;
-		background-color: var(--color-vinyl-800);
+		color: var(--color-ink);
+		background-color: var(--color-canvas);
+		transition:
+			background-color var(--duration-standard) var(--ease-out-quint),
+			color var(--duration-standard) var(--ease-out-quint);
 	}
 
 	body {
