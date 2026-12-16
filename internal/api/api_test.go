@@ -10,7 +10,9 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
+	"github.com/diwacreation3/lyrebird/internal/auth"
 	"github.com/diwacreation3/lyrebird/internal/db"
 	"github.com/diwacreation3/lyrebird/internal/scan"
 )
@@ -45,17 +47,46 @@ func setupAPI(t *testing.T) (*Handler, *http.ServeMux, func()) {
 		t.Fatalf("scan: %v", err)
 	}
 
-	h := &Handler{DB: database, CoversDir: coversDir}
+	hash, err := auth.HashPassword("testpass")
+	if err != nil {
+		database.Close()
+		t.Fatalf("hash: %v", err)
+	}
+	_, err = database.Exec(
+		`INSERT INTO users (id, username, password_hash, role, created_at) VALUES (?,?,?,?,?)`,
+		"u1", "alice", hash, "admin", time.Now().Unix())
+	if err != nil {
+		database.Close()
+		t.Fatalf("seed user: %v", err)
+	}
+
+	sessions := auth.NewManager(database, false, time.Hour)
+	h := &Handler{
+		DB:        database,
+		CoversDir: coversDir,
+		MusicRoot: fixtures,
+		Sessions:  sessions,
+	}
 	mux := http.NewServeMux()
 	h.Register(mux)
 
 	return h, mux, func() { database.Close() }
 }
 
-func getJSON(t *testing.T, mux *http.ServeMux, path string, out interface{}) int {
+func setupAPIAuthed(t *testing.T) (*http.ServeMux, *http.Cookie, func()) {
+	t.Helper()
+	_, mux, cleanup := setupAPI(t)
+	cookie := loginAsAlice(t, mux)
+	return mux, cookie, cleanup
+}
+
+func getJSONAuth(t *testing.T, mux *http.ServeMux, cookie *http.Cookie, path string, out interface{}) int {
 	t.Helper()
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest("GET", path, nil)
+	if cookie != nil {
+		req.AddCookie(cookie)
+	}
 	mux.ServeHTTP(rec, req)
 	if out != nil {
 		if err := json.Unmarshal(rec.Body.Bytes(), out); err != nil {
@@ -66,11 +97,11 @@ func getJSON(t *testing.T, mux *http.ServeMux, path string, out interface{}) int
 }
 
 func TestListTracks(t *testing.T) {
-	_, mux, cleanup := setupAPI(t)
+	mux, cookie, cleanup := setupAPIAuthed(t)
 	defer cleanup()
 
 	var resp listResponse
-	code := getJSON(t, mux, "/api/v1/tracks?limit=100", &resp)
+	code := getJSONAuth(t, mux, cookie, "/api/v1/tracks?limit=100", &resp)
 	if code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", code)
 	}
@@ -78,10 +109,9 @@ func TestListTracks(t *testing.T) {
 		t.Errorf("tracks len = %d, want 7", len(resp.Tracks))
 	}
 	if resp.NextCursor != "" {
-		t.Errorf("next_cursor = %q, want empty (limit > total)", resp.NextCursor)
+		t.Errorf("next_cursor = %q, want empty", resp.NextCursor)
 	}
 
-	// Verify some fields populated
 	foundMP3 := false
 	for _, tr := range resp.Tracks {
 		if tr.Format == "mp3" && tr.Title == "MP3 Fixture" {
@@ -97,11 +127,11 @@ func TestListTracks(t *testing.T) {
 }
 
 func TestListTracksPagination(t *testing.T) {
-	_, mux, cleanup := setupAPI(t)
+	mux, cookie, cleanup := setupAPIAuthed(t)
 	defer cleanup()
 
 	var first listResponse
-	code := getJSON(t, mux, "/api/v1/tracks?limit=3", &first)
+	code := getJSONAuth(t, mux, cookie, "/api/v1/tracks?limit=3", &first)
 	if code != http.StatusOK {
 		t.Fatalf("status = %d", code)
 	}
@@ -113,12 +143,11 @@ func TestListTracksPagination(t *testing.T) {
 	}
 
 	var second listResponse
-	getJSON(t, mux, "/api/v1/tracks?limit=3&cursor="+first.NextCursor, &second)
+	getJSONAuth(t, mux, cookie, "/api/v1/tracks?limit=3&cursor="+first.NextCursor, &second)
 	if len(second.Tracks) != 3 {
 		t.Errorf("second page len = %d, want 3", len(second.Tracks))
 	}
 
-	// No overlap between pages
 	ids := map[string]bool{}
 	for _, tr := range first.Tracks {
 		ids[tr.ID] = true
@@ -131,11 +160,11 @@ func TestListTracksPagination(t *testing.T) {
 }
 
 func TestGetTrack(t *testing.T) {
-	_, mux, cleanup := setupAPI(t)
+	mux, cookie, cleanup := setupAPIAuthed(t)
 	defer cleanup()
 
 	var list listResponse
-	getJSON(t, mux, "/api/v1/tracks?limit=100", &list)
+	getJSONAuth(t, mux, cookie, "/api/v1/tracks?limit=100", &list)
 
 	var mp3ID string
 	for _, tr := range list.Tracks {
@@ -149,7 +178,7 @@ func TestGetTrack(t *testing.T) {
 	}
 
 	var detail apiTrackDetail
-	code := getJSON(t, mux, "/api/v1/tracks/"+mp3ID, &detail)
+	code := getJSONAuth(t, mux, cookie, "/api/v1/tracks/"+mp3ID, &detail)
 	if code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", code)
 	}
@@ -165,11 +194,12 @@ func TestGetTrack(t *testing.T) {
 }
 
 func TestGetTrackNotFound(t *testing.T) {
-	_, mux, cleanup := setupAPI(t)
+	mux, cookie, cleanup := setupAPIAuthed(t)
 	defer cleanup()
 
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest("GET", "/api/v1/tracks/nonexistent", nil)
+	req.AddCookie(cookie)
 	mux.ServeHTTP(rec, req)
 	if rec.Code != http.StatusNotFound {
 		t.Errorf("status = %d, want 404", rec.Code)
@@ -177,11 +207,11 @@ func TestGetTrackNotFound(t *testing.T) {
 }
 
 func TestSearch(t *testing.T) {
-	_, mux, cleanup := setupAPI(t)
+	mux, cookie, cleanup := setupAPIAuthed(t)
 	defer cleanup()
 
 	var resp searchResponse
-	code := getJSON(t, mux, "/api/v1/search?q=Fixture", &resp)
+	code := getJSONAuth(t, mux, cookie, "/api/v1/search?q=Fixture", &resp)
 	if code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", code)
 	}
@@ -189,13 +219,11 @@ func TestSearch(t *testing.T) {
 		t.Errorf("query echo = %q", resp.Query)
 	}
 	if len(resp.Tracks) < 4 {
-		// 4 fixtures have "Fixture" in title/artist/album
 		t.Errorf("tracks len = %d, want >= 4", len(resp.Tracks))
 	}
 
-	// Specific: search for the FLAC title
 	var flac searchResponse
-	getJSON(t, mux, "/api/v1/search?q=FLAC", &flac)
+	getJSONAuth(t, mux, cookie, "/api/v1/search?q=FLAC", &flac)
 	found := false
 	for _, tr := range flac.Tracks {
 		if tr.Format == "flac" {
@@ -208,11 +236,11 @@ func TestSearch(t *testing.T) {
 }
 
 func TestSearchEmptyResult(t *testing.T) {
-	_, mux, cleanup := setupAPI(t)
+	mux, cookie, cleanup := setupAPIAuthed(t)
 	defer cleanup()
 
 	var resp searchResponse
-	code := getJSON(t, mux, "/api/v1/search?q=zzzznotfound", &resp)
+	code := getJSONAuth(t, mux, cookie, "/api/v1/search?q=zzzznotfound", &resp)
 	if code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", code)
 	}
@@ -225,11 +253,12 @@ func TestSearchEmptyResult(t *testing.T) {
 }
 
 func TestSearchMissingQ(t *testing.T) {
-	_, mux, cleanup := setupAPI(t)
+	mux, cookie, cleanup := setupAPIAuthed(t)
 	defer cleanup()
 
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest("GET", "/api/v1/search", nil)
+	req.AddCookie(cookie)
 	mux.ServeHTTP(rec, req)
 	if rec.Code != http.StatusBadRequest {
 		t.Errorf("status = %d, want 400", rec.Code)
@@ -237,11 +266,11 @@ func TestSearchMissingQ(t *testing.T) {
 }
 
 func TestGetCover(t *testing.T) {
-	_, mux, cleanup := setupAPI(t)
+	mux, cookie, cleanup := setupAPIAuthed(t)
 	defer cleanup()
 
 	var list listResponse
-	getJSON(t, mux, "/api/v1/tracks?limit=100", &list)
+	getJSONAuth(t, mux, cookie, "/api/v1/tracks?limit=100", &list)
 
 	var hash string
 	for _, tr := range list.Tracks {
@@ -256,6 +285,7 @@ func TestGetCover(t *testing.T) {
 
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest("GET", "/api/v1/covers/"+hash, nil)
+	req.AddCookie(cookie)
 	mux.ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusOK {
@@ -273,30 +303,30 @@ func TestGetCover(t *testing.T) {
 }
 
 func TestGetCoverBadHash(t *testing.T) {
-	_, mux, cleanup := setupAPI(t)
+	mux, cookie, cleanup := setupAPIAuthed(t)
 	defer cleanup()
 
-	// Too short
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest("GET", "/api/v1/covers/deadbeef", nil)
+	req.AddCookie(cookie)
 	mux.ServeHTTP(rec, req)
 	if rec.Code != http.StatusBadRequest {
 		t.Errorf("short hash status = %d, want 400", rec.Code)
 	}
 
-	// 64 chars but not hex (has 'z')
 	rec2 := httptest.NewRecorder()
 	req2 := httptest.NewRequest("GET", "/api/v1/covers/"+
 		"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz", nil)
+	req2.AddCookie(cookie)
 	mux.ServeHTTP(rec2, req2)
 	if rec2.Code != http.StatusBadRequest {
 		t.Errorf("non-hex status = %d, want 400", rec2.Code)
 	}
 
-	// Valid-looking hex but not in DB
 	rec3 := httptest.NewRecorder()
 	req3 := httptest.NewRequest("GET", "/api/v1/covers/"+
 		"0000000000000000000000000000000000000000000000000000000000000000", nil)
+	req3.AddCookie(cookie)
 	mux.ServeHTTP(rec3, req3)
 	if rec3.Code != http.StatusNotFound {
 		t.Errorf("unknown hash status = %d, want 404", rec3.Code)
@@ -321,5 +351,56 @@ func TestSanitizeFTSQuery(t *testing.T) {
 		if got != tc.want {
 			t.Errorf("sanitize(%q) = %q, want %q", tc.in, got, tc.want)
 		}
+	}
+}
+
+// --- unauthenticated access must be rejected for all protected routes ---
+
+func TestTracksUnauthenticated(t *testing.T) {
+	_, mux, cleanup := setupAPI(t)
+	defer cleanup()
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest("GET", "/api/v1/tracks", nil)
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnauthorized {
+		t.Errorf("status = %d, want 401", rec.Code)
+	}
+}
+
+func TestTrackDetailUnauthenticated(t *testing.T) {
+	_, mux, cleanup := setupAPI(t)
+	defer cleanup()
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest("GET", "/api/v1/tracks/anything", nil)
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnauthorized {
+		t.Errorf("status = %d, want 401", rec.Code)
+	}
+}
+
+func TestSearchUnauthenticated(t *testing.T) {
+	_, mux, cleanup := setupAPI(t)
+	defer cleanup()
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest("GET", "/api/v1/search?q=x", nil)
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnauthorized {
+		t.Errorf("status = %d, want 401", rec.Code)
+	}
+}
+
+func TestCoverUnauthenticated(t *testing.T) {
+	_, mux, cleanup := setupAPI(t)
+	defer cleanup()
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest("GET", "/api/v1/covers/"+
+		"0000000000000000000000000000000000000000000000000000000000000000", nil)
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnauthorized {
+		t.Errorf("status = %d, want 401", rec.Code)
 	}
 }

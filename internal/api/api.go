@@ -14,20 +14,30 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"github.com/diwacreation3/lyrebird/internal/auth"
 )
 
 // Handler serves the /api/v1/* endpoints.
 type Handler struct {
 	DB        *sql.DB
 	CoversDir string
+	MusicRoot string
+	Sessions  *auth.Manager
 }
 
 // Register attaches all API routes to the given mux.
 func (h *Handler) Register(mux *http.ServeMux) {
-	mux.HandleFunc("GET /api/v1/tracks", h.listTracks)
-	mux.HandleFunc("GET /api/v1/tracks/{id}", h.getTrack)
-	mux.HandleFunc("GET /api/v1/search", h.search)
-	mux.HandleFunc("GET /api/v1/covers/{hash}", h.getCover)
+	mux.HandleFunc("GET /api/v1/tracks", h.withAuth(h.listTracks))
+	mux.HandleFunc("GET /api/v1/tracks/{id}", h.withAuth(h.getTrack))
+	mux.HandleFunc("GET /api/v1/search", h.withAuth(h.search))
+	mux.HandleFunc("GET /api/v1/covers/{hash}", h.withAuth(h.getCover))
+	mux.HandleFunc("GET /stream/{id}", h.withAuth(h.stream))
+
+	// Public: login is the entry point; logout is a no-op without a cookie.
+	mux.HandleFunc("POST /api/v1/auth/login", h.login)
+	mux.HandleFunc("POST /api/v1/auth/logout", h.logout)
+	mux.HandleFunc("GET /api/v1/auth/me", h.withAuth(h.me))
 }
 
 type apiTrack struct {
@@ -311,7 +321,7 @@ func (h *Handler) getCover(w http.ResponseWriter, r *http.Request) {
 	defer f.Close()
 
 	w.Header().Set("Content-Type", mime)
-	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
 	if _, err := io.Copy(w, f); err != nil {
 		slog.Error("getCover copy", "err", err)
 	}

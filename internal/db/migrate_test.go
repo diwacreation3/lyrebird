@@ -4,6 +4,7 @@ package db
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -40,11 +41,17 @@ func TestMigrateFresh(t *testing.T) {
 	if err := rows.Err(); err != nil {
 		t.Fatal(err)
 	}
-	if !applied["0001_init.sql"] {
-		t.Error("migration 0001_init.sql not applied")
+	entries, err := migrationsFS.ReadDir("migrations")
+	if err != nil {
+		t.Fatalf("read migrations dir: %v", err)
 	}
-	if !applied["0002_scanner.sql"] {
-		t.Error("migration 0002_scanner.sql not applied")
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".sql") {
+			continue
+		}
+		if !applied[e.Name()] {
+			t.Errorf("migration %s not applied", e.Name())
+		}
 	}
 }
 
