@@ -17,6 +17,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/diwacreation3/lyrebird/internal/api"
 	"github.com/diwacreation3/lyrebird/internal/config"
 	"github.com/diwacreation3/lyrebird/internal/db"
 	"github.com/diwacreation3/lyrebird/internal/scan"
@@ -100,7 +101,11 @@ func run() int {
 		w.WriteHeader(http.StatusOK)
 		fmt.Fprintf(w, `{"ok":true,"version":%q}`+"\n", version)
 	})
-
+	apiHandler := &api.Handler{
+		DB:        database,
+		CoversDir: filepath.Join(cfg.DataDir, "covers"),
+	}
+	apiHandler.Register(mux)
 	srv := &http.Server{
 		Handler:           mux,
 		ReadHeaderTimeout: 10 * time.Second,
