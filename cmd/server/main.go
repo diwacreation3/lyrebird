@@ -17,8 +17,10 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/diwacreation3/lyrebird/internal/api"
 	"github.com/diwacreation3/lyrebird/internal/config"
 	"github.com/diwacreation3/lyrebird/internal/db"
+	"github.com/diwacreation3/lyrebird/internal/scan"
 )
 
 // version is overridden at build time via -ldflags.
@@ -32,6 +34,7 @@ func run() int {
 	configPath := flag.String("config", "config.yml", "path to config file")
 	showVersion := flag.Bool("version", false, "print version and exit")
 	healthcheck := flag.Bool("healthcheck", false, "probe local /healthz and exit 0 (ok) or 1 (fail)")
+	scanOnly := flag.Bool("scan", false, "run a one-shot library scan and exit")
 	flag.Parse()
 
 	if *showVersion {
@@ -75,13 +78,34 @@ func run() int {
 	}
 	slog.Info("database ready", "path", dbPath)
 
+	scanner := &scan.Scanner{
+		DB:        database,
+		Root:      cfg.Library.MusicRoot,
+		CoversDir: filepath.Join(cfg.DataDir, "covers"),
+		Opts:      scan.DefaultOptions(),
+	}
+
+	if *scanOnly {
+		stats, err := scanner.Run(context.Background())
+		if err != nil {
+			slog.Error("scan failed", "err", err)
+			return 1
+		}
+		printScanStats(stats)
+		return 0
+	}
+
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
 		fmt.Fprintf(w, `{"ok":true,"version":%q}`+"\n", version)
 	})
-
+	apiHandler := &api.Handler{
+		DB:        database,
+		CoversDir: filepath.Join(cfg.DataDir, "covers"),
+	}
+	apiHandler.Register(mux)
 	srv := &http.Server{
 		Handler:           mux,
 		ReadHeaderTimeout: 10 * time.Second,
@@ -93,6 +117,22 @@ func run() int {
 		return 1
 	}
 	slog.Info("listening", "addr", ln.Addr().String())
+
+	// Background scan on start (if enabled). Doesn't block HTTP serving.
+	bgCtx, bgCancel := context.WithCancel(context.Background())
+	defer bgCancel()
+
+	if cfg.Library.ScanOnStart {
+		go func() {
+			slog.Info("scan: starting (scan_on_start)")
+			stats, err := scanner.Run(bgCtx)
+			if err != nil {
+				slog.Error("scan failed", "err", err)
+				return
+			}
+			printScanStats(stats)
+		}()
+	}
 
 	errCh := make(chan error, 1)
 	go func() {
@@ -113,6 +153,7 @@ func run() int {
 		}
 	case sig := <-sigCh:
 		slog.Info("shutting down", "signal", sig.String())
+		bgCancel()
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		if err := srv.Shutdown(ctx); err != nil {
@@ -123,6 +164,26 @@ func run() int {
 	return 0
 }
 
+func printScanStats(stats *scan.Stats) {
+	slog.Info("scan: summary",
+		"seen", stats.FilesSeen,
+		"indexed", stats.FilesIndexed,
+		"skipped", stats.FilesSkipped,
+		"deleted", stats.FilesDeleted,
+		"covers", stats.CoversWritten,
+		"lyrics", stats.LyricsWritten,
+		"errors", len(stats.Errors),
+		"duration_ms", stats.DurationMs,
+	)
+	for i, e := range stats.Errors {
+		if i >= 10 {
+			slog.Warn("scan: errors truncated", "total", len(stats.Errors))
+			break
+		}
+		slog.Warn("scan: error", "detail", e)
+	}
+}
+
 func runHealthcheck(configPath string) int {
 	cfg, err := config.Load(configPath)
 	if err != nil {
@@ -130,7 +191,6 @@ func runHealthcheck(configPath string) int {
 		return 1
 	}
 	addr := cfg.Server.Listen
-	// When the server binds to a wildcard, probe loopback.
 	for _, prefix := range []string{"0.0.0.0:", "[::]:"} {
 		if strings.HasPrefix(addr, prefix) {
 			addr = "127.0.0.1:" + strings.TrimPrefix(addr, prefix)

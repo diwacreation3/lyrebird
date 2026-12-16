@@ -3,6 +3,7 @@ module github.com/diwacreation3/lyrebird
 go 1.26.4
 
 require (
+	github.com/dhowden/tag v0.0.0-20240417053706-3d75831295e8
 	gopkg.in/yaml.v3 v3.0.1
 	modernc.org/sqlite v1.64.0
 )

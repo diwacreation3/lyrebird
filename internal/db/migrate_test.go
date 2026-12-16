@@ -24,12 +24,27 @@ func TestMigrateFresh(t *testing.T) {
 		t.Fatalf("meta table not found: %v", err)
 	}
 
-	var count int
-	if err := d.QueryRow(`SELECT COUNT(*) FROM schema_migrations`).Scan(&count); err != nil {
-		t.Fatalf("count: %v", err)
+	rows, err := d.Query(`SELECT version FROM schema_migrations`)
+	if err != nil {
+		t.Fatalf("query schema_migrations: %v", err)
 	}
-	if count != 1 {
-		t.Errorf("schema_migrations count = %d, want 1", count)
+	defer rows.Close()
+	applied := map[string]bool{}
+	for rows.Next() {
+		var v string
+		if err := rows.Scan(&v); err != nil {
+			t.Fatal(err)
+		}
+		applied[v] = true
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if !applied["0001_init.sql"] {
+		t.Error("migration 0001_init.sql not applied")
+	}
+	if !applied["0002_scanner.sql"] {
+		t.Error("migration 0002_scanner.sql not applied")
 	}
 }
 
@@ -44,16 +59,20 @@ func TestMigrateIdempotent(t *testing.T) {
 	if err := Migrate(d); err != nil {
 		t.Fatalf("Migrate first: %v", err)
 	}
+	var count1 int
+	if err := d.QueryRow(`SELECT COUNT(*) FROM schema_migrations`).Scan(&count1); err != nil {
+		t.Fatalf("count1: %v", err)
+	}
+
 	if err := Migrate(d); err != nil {
 		t.Fatalf("Migrate second: %v", err)
 	}
-
-	var count int
-	if err := d.QueryRow(`SELECT COUNT(*) FROM schema_migrations`).Scan(&count); err != nil {
-		t.Fatalf("count: %v", err)
+	var count2 int
+	if err := d.QueryRow(`SELECT COUNT(*) FROM schema_migrations`).Scan(&count2); err != nil {
+		t.Fatalf("count2: %v", err)
 	}
-	if count != 1 {
-		t.Errorf("after re-run, schema_migrations count = %d, want 1", count)
+	if count1 != count2 {
+		t.Errorf("schema_migrations count grew on re-run: %d -> %d", count1, count2)
 	}
 }
 

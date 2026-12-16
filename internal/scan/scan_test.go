@@ -1,0 +1,212 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+package scan
+
+import (
+	"context"
+	"io"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/diwacreation3/lyrebird/internal/db"
+)
+
+func fixturesDir(t *testing.T) string {
+	t.Helper()
+	p := filepath.Join("..", "..", "testdata", "fixtures")
+	if _, err := os.Stat(p); err != nil {
+		t.Fatalf("fixtures dir missing: %s (%v)", p, err)
+	}
+	return p
+}
+
+func setupScanner(t *testing.T, root string) (*Scanner, func()) {
+	t.Helper()
+	tmp := t.TempDir()
+	dbPath := filepath.Join(tmp, "test.db")
+	d, err := db.Open(dbPath)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	if err := db.Migrate(d); err != nil {
+		d.Close()
+		t.Fatalf("Migrate: %v", err)
+	}
+	s := &Scanner{
+		DB:        d,
+		Root:      root,
+		CoversDir: filepath.Join(tmp, "covers"),
+	}
+	return s, func() { d.Close() }
+}
+
+func countLive(t *testing.T, s *Scanner) int {
+	t.Helper()
+	var n int
+	if err := s.DB.QueryRow(`SELECT COUNT(*) FROM tracks WHERE deleted_at IS NULL`).Scan(&n); err != nil {
+		t.Fatalf("count live: %v", err)
+	}
+	return n
+}
+
+func countRows(t *testing.T, s *Scanner, table string) int {
+	t.Helper()
+	var n int
+	if err := s.DB.QueryRow(`SELECT COUNT(*) FROM ` + table).Scan(&n); err != nil {
+		t.Fatalf("count %s: %v", table, err)
+	}
+	return n
+}
+
+func TestScanFixtures(t *testing.T) {
+	s, cleanup := setupScanner(t, fixturesDir(t))
+	defer cleanup()
+
+	stats, err := s.Run(context.Background())
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+
+	if stats.FilesSeen != 7 {
+		t.Errorf("FilesSeen = %d, want 7", stats.FilesSeen)
+	}
+	if stats.FilesIndexed != 7 {
+		t.Errorf("FilesIndexed = %d, want 7", stats.FilesIndexed)
+	}
+	if stats.FilesDeleted != 0 {
+		t.Errorf("FilesDeleted = %d, want 0", stats.FilesDeleted)
+	}
+	if stats.CoversWritten != 2 {
+		t.Errorf("CoversWritten = %d, want 2", stats.CoversWritten)
+	}
+	if stats.LyricsWritten != 2 {
+		t.Errorf("LyricsWritten = %d, want 2", stats.LyricsWritten)
+	}
+	if len(stats.Errors) != 0 {
+		t.Errorf("unexpected errors: %v", stats.Errors)
+	}
+
+	if n := countLive(t, s); n != 7 {
+		t.Errorf("live tracks = %d, want 7", n)
+	}
+	if n := countRows(t, s, "track_lyrics"); n != 2 {
+		t.Errorf("track_lyrics = %d, want 2", n)
+	}
+	if n := countRows(t, s, "covers"); n != 2 {
+		t.Errorf("covers = %d, want 2", n)
+	}
+	if n := countRows(t, s, "track_cover"); n != 2 {
+		t.Errorf("track_cover = %d, want 2", n)
+	}
+
+	entries, err := os.ReadDir(s.CoversDir)
+	if err != nil {
+		t.Fatalf("read covers dir: %v", err)
+	}
+	if len(entries) != 2 {
+		t.Errorf("cover files on disk = %d, want 2", len(entries))
+	}
+}
+
+func TestScanIdempotent(t *testing.T) {
+	s, cleanup := setupScanner(t, fixturesDir(t))
+	defer cleanup()
+
+	first, err := s.Run(context.Background())
+	if err != nil {
+		t.Fatalf("Run 1: %v", err)
+	}
+	second, err := s.Run(context.Background())
+	if err != nil {
+		t.Fatalf("Run 2: %v", err)
+	}
+
+	if second.FilesIndexed != first.FilesIndexed {
+		t.Errorf("FilesIndexed changed: %d -> %d", first.FilesIndexed, second.FilesIndexed)
+	}
+	if n := countLive(t, s); n != 7 {
+		t.Errorf("after rescan, live tracks = %d, want 7", n)
+	}
+	if n := countRows(t, s, "track_lyrics"); n != 2 {
+		t.Errorf("after rescan, track_lyrics = %d, want 2", n)
+	}
+	if n := countRows(t, s, "covers"); n != 2 {
+		t.Errorf("after rescan, covers = %d, want 2", n)
+	}
+}
+
+func TestScanSoftDelete(t *testing.T) {
+	tmp := t.TempDir()
+	work := filepath.Join(tmp, "music")
+	if err := copyDir(fixturesDir(t), work); err != nil {
+		t.Fatalf("copyDir: %v", err)
+	}
+
+	s, cleanup := setupScanner(t, work)
+	defer cleanup()
+
+	if _, err := s.Run(context.Background()); err != nil {
+		t.Fatalf("Run 1: %v", err)
+	}
+	if n := countLive(t, s); n != 7 {
+		t.Fatalf("after first scan, live = %d, want 7", n)
+	}
+
+	if err := os.Remove(filepath.Join(work, "01-mp3.mp3")); err != nil {
+		t.Fatalf("remove fixture: %v", err)
+	}
+
+	stats, err := s.Run(context.Background())
+	if err != nil {
+		t.Fatalf("Run 2: %v", err)
+	}
+	if stats.FilesDeleted != 1 {
+		t.Errorf("FilesDeleted = %d, want 1", stats.FilesDeleted)
+	}
+	if n := countLive(t, s); n != 6 {
+		t.Errorf("after deletion, live = %d, want 6", n)
+	}
+
+	var total int
+	if err := s.DB.QueryRow(`SELECT COUNT(*) FROM tracks`).Scan(&total); err != nil {
+		t.Fatal(err)
+	}
+	if total != 7 {
+		t.Errorf("total tracks = %d, want 7 (6 live + 1 soft-deleted)", total)
+	}
+}
+
+func copyDir(src, dst string) error {
+	return filepath.WalkDir(src, func(path string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(src, path)
+		if err != nil {
+			return err
+		}
+		target := filepath.Join(dst, rel)
+		if d.IsDir() {
+			return os.MkdirAll(target, 0o755)
+		}
+		return copyFile(path, target)
+	})
+}
+
+func copyFile(src, dst string) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.Create(dst)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(out, in); err != nil {
+		out.Close()
+		return err
+	}
+	return out.Close()
+}
