@@ -3,6 +3,7 @@
 package api
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -33,6 +34,36 @@ type okResponse struct {
 	OK bool `json:"ok"`
 }
 
+// sessionKey is the context key under which withAuth stores the resolved session.
+type sessionKey struct{}
+
+// SessionFromContext returns the authenticated session attached to ctx by
+// withAuth, or nil if the request is not authenticated.
+func SessionFromContext(ctx context.Context) *auth.Session {
+	s, _ := ctx.Value(sessionKey{}).(*auth.Session)
+	return s
+}
+
+// withAuth wraps a handler to require a valid session cookie.
+// On success, the resolved *auth.Session is attached to the request context.
+func (h *Handler) withAuth(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		token := h.Sessions.TokenFromRequest(r)
+		sess, err := h.Sessions.Lookup(r.Context(), token)
+		if err != nil {
+			slog.Error("auth lookup", "err", err)
+			writeError(w, http.StatusInternalServerError, "auth failed")
+			return
+		}
+		if sess == nil {
+			writeError(w, http.StatusUnauthorized, "not authenticated")
+			return
+		}
+		ctx := context.WithValue(r.Context(), sessionKey{}, sess)
+		next(w, r.WithContext(ctx))
+	}
+}
+
 func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 4096)
 	var req loginRequest
@@ -56,7 +87,7 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
 		`SELECT id, password_hash, role FROM users WHERE username = ?`,
 		req.Username).Scan(&userID, &passwordHash, &role)
 	if errors.Is(err, sql.ErrNoRows) {
-		auth.VerifyDummy(req.Password) // timing defence
+		auth.VerifyDummy(req.Password)
 		slog.Info("login failed: unknown user", "username", req.Username)
 		writeError(w, http.StatusUnauthorized, "invalid credentials")
 		return
@@ -105,14 +136,9 @@ func (h *Handler) logout(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) me(w http.ResponseWriter, r *http.Request) {
-	token := h.Sessions.TokenFromRequest(r)
-	sess, err := h.Sessions.Lookup(r.Context(), token)
-	if err != nil {
-		slog.Error("me lookup", "err", err)
-		writeError(w, http.StatusInternalServerError, "lookup failed")
-		return
-	}
+	sess := SessionFromContext(r.Context())
 	if sess == nil {
+		// Defense in depth — withAuth should prevent reaching here without a session.
 		writeError(w, http.StatusUnauthorized, "not authenticated")
 		return
 	}
