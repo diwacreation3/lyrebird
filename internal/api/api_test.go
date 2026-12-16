@@ -61,7 +61,12 @@ func setupAPI(t *testing.T) (*Handler, *http.ServeMux, func()) {
 	}
 
 	sessions := auth.NewManager(database, false, time.Hour)
-	h := &Handler{DB: database, CoversDir: coversDir, Sessions: sessions}
+	h := &Handler{
+		DB:        database,
+		CoversDir: coversDir,
+		MusicRoot: fixtures,
+		Sessions:  sessions,
+	}
 	mux := http.NewServeMux()
 	h.Register(mux)
 

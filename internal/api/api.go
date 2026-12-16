@@ -22,6 +22,7 @@ import (
 type Handler struct {
 	DB        *sql.DB
 	CoversDir string
+	MusicRoot string
 	Sessions  *auth.Manager
 }
 
@@ -31,6 +32,7 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/tracks/{id}", h.withAuth(h.getTrack))
 	mux.HandleFunc("GET /api/v1/search", h.withAuth(h.search))
 	mux.HandleFunc("GET /api/v1/covers/{hash}", h.withAuth(h.getCover))
+	mux.HandleFunc("GET /stream/{id}", h.withAuth(h.stream))
 
 	// Public: login is the entry point; logout is a no-op without a cookie.
 	mux.HandleFunc("POST /api/v1/auth/login", h.login)
