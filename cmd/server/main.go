@@ -116,6 +116,7 @@ func run() int {
 	apiHandler := &api.Handler{
 		DB:        database,
 		CoversDir: filepath.Join(cfg.DataDir, "covers"),
+		MusicRoot: cfg.Library.MusicRoot,
 		Sessions:  sessions,
 	}
 	apiHandler.Register(mux)
