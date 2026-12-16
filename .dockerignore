@@ -1,0 +1,16 @@
+.git
+.github
+.gitattributes
+.gitignore
+
+/bin
+/data
+/music
+/config.yml
+
+/web/node_modules
+/web/build
+/web/.svelte-kit
+
+*.md
+!README.md
