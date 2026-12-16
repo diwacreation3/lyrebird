@@ -3,7 +3,7 @@ name: ci
 
 on:
   push:
-    branches: [main]
+    branches: [main, release]
     tags: ["v*"]
   pull_request:
 
@@ -26,7 +26,11 @@ jobs:
 
   image:
     needs: test
-    if: github.event_name != 'pull_request'
+    if: |
+      github.event_name == 'push' && (
+        github.ref == 'refs/heads/release' ||
+        startsWith(github.ref, 'refs/tags/v')
+      )
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -50,7 +54,7 @@ jobs:
         with:
           images: ghcr.io/${{ github.repository_owner }}/lyrebird
           tags: |
-            type=raw,value=edge,enable={{is_default_branch}}
+            type=raw,value=edge,enable=${{ github.ref == 'refs/heads/release' }}
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
             type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') }}
