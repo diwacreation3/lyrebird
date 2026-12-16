@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 
 	"golang.org/x/crypto/argon2"
 )
@@ -78,4 +79,19 @@ func VerifyPassword(password, encodedHash string) (bool, error) {
 
 	computed := argon2.IDKey([]byte(password), salt, t, m, p, uint32(len(key)))
 	return subtle.ConstantTimeCompare(key, computed) == 1, nil
+}
+
+var (
+	dummyHashOnce sync.Once
+	dummyHash     string
+)
+
+// VerifyDummy runs a verify against a fixed dummy hash. Used on login
+// failure when the username doesn't exist, so that request timing doesn't
+// leak whether the account exists.
+func VerifyDummy(password string) {
+	dummyHashOnce.Do(func() {
+		dummyHash, _ = HashPassword("not-a-real-password")
+	})
+	_, _ = VerifyPassword(password, dummyHash)
 }
