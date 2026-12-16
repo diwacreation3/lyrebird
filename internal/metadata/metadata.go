@@ -229,3 +229,9 @@ func mimeFromExt(ext string) string {
 	}
 	return "application/octet-stream"
 }
+
+// FormatFromExt returns the normalised format name for a file extension
+// ("mp3", "opus", "m4a", "flac") and whether it is supported.
+func FormatFromExt(path string) (string, bool) {
+	return formatFromExt(path)
+}
