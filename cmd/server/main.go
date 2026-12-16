@@ -8,13 +8,16 @@ import (
 	"flag"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
 	"github.com/diwacreation3/lyrebird/internal/config"
+	"github.com/diwacreation3/lyrebird/internal/db"
 )
 
 const version = "0.1.0-dev"
@@ -44,6 +47,24 @@ func main() {
 		"data_dir", cfg.DataDir,
 	)
 
+	dbPath := filepath.Join(cfg.DataDir, "server.db")
+	database, err := db.Open(dbPath)
+	if err != nil {
+		slog.Error("open db", "err", err)
+		os.Exit(1)
+	}
+	defer func() {
+		if err := database.Close(); err != nil {
+			slog.Error("close db", "err", err)
+		}
+	}()
+
+	if err := db.Migrate(database); err != nil {
+		slog.Error("migrate db", "err", err)
+		os.Exit(1)
+	}
+	slog.Info("database ready", "path", dbPath)
+
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -52,14 +73,20 @@ func main() {
 	})
 
 	srv := &http.Server{
-		Addr:              cfg.Server.Listen,
 		Handler:           mux,
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
+	ln, err := net.Listen("tcp", cfg.Server.Listen)
+	if err != nil {
+		slog.Error("listen", "addr", cfg.Server.Listen, "err", err)
+		os.Exit(1)
+	}
+	slog.Info("listening", "addr", ln.Addr().String())
+
 	errCh := make(chan error, 1)
 	go func() {
-		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			errCh <- err
 		}
 		close(errCh)
