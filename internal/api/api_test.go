@@ -1,0 +1,325 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/diwacreation3/lyrebird/internal/db"
+	"github.com/diwacreation3/lyrebird/internal/scan"
+)
+
+func setupAPI(t *testing.T) (*Handler, *http.ServeMux, func()) {
+	t.Helper()
+	tmp := t.TempDir()
+	dbPath := filepath.Join(tmp, "test.db")
+	database, err := db.Open(dbPath)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	if err := db.Migrate(database); err != nil {
+		database.Close()
+		t.Fatalf("Migrate: %v", err)
+	}
+
+	fixtures := filepath.Join("..", "..", "testdata", "fixtures")
+	if _, err := os.Stat(fixtures); err != nil {
+		database.Close()
+		t.Fatalf("fixtures missing: %v", err)
+	}
+
+	coversDir := filepath.Join(tmp, "covers")
+	s := &scan.Scanner{
+		DB:        database,
+		Root:      fixtures,
+		CoversDir: coversDir,
+	}
+	if _, err := s.Run(context.Background()); err != nil {
+		database.Close()
+		t.Fatalf("scan: %v", err)
+	}
+
+	h := &Handler{DB: database, CoversDir: coversDir}
+	mux := http.NewServeMux()
+	h.Register(mux)
+
+	return h, mux, func() { database.Close() }
+}
+
+func getJSON(t *testing.T, mux *http.ServeMux, path string, out interface{}) int {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest("GET", path, nil)
+	mux.ServeHTTP(rec, req)
+	if out != nil {
+		if err := json.Unmarshal(rec.Body.Bytes(), out); err != nil {
+			t.Fatalf("%s: decode %v (body=%q)", path, err, rec.Body.String())
+		}
+	}
+	return rec.Code
+}
+
+func TestListTracks(t *testing.T) {
+	_, mux, cleanup := setupAPI(t)
+	defer cleanup()
+
+	var resp listResponse
+	code := getJSON(t, mux, "/api/v1/tracks?limit=100", &resp)
+	if code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", code)
+	}
+	if len(resp.Tracks) != 7 {
+		t.Errorf("tracks len = %d, want 7", len(resp.Tracks))
+	}
+	if resp.NextCursor != "" {
+		t.Errorf("next_cursor = %q, want empty (limit > total)", resp.NextCursor)
+	}
+
+	// Verify some fields populated
+	foundMP3 := false
+	for _, tr := range resp.Tracks {
+		if tr.Format == "mp3" && tr.Title == "MP3 Fixture" {
+			foundMP3 = true
+			if tr.HasLyrics != true {
+				t.Errorf("mp3 track has_lyrics = false, want true")
+			}
+		}
+	}
+	if !foundMP3 {
+		t.Error("did not find MP3 Fixture track")
+	}
+}
+
+func TestListTracksPagination(t *testing.T) {
+	_, mux, cleanup := setupAPI(t)
+	defer cleanup()
+
+	var first listResponse
+	code := getJSON(t, mux, "/api/v1/tracks?limit=3", &first)
+	if code != http.StatusOK {
+		t.Fatalf("status = %d", code)
+	}
+	if len(first.Tracks) != 3 {
+		t.Fatalf("first page len = %d, want 3", len(first.Tracks))
+	}
+	if first.NextCursor == "" {
+		t.Fatalf("first.NextCursor empty; expected more results")
+	}
+
+	var second listResponse
+	getJSON(t, mux, "/api/v1/tracks?limit=3&cursor="+first.NextCursor, &second)
+	if len(second.Tracks) != 3 {
+		t.Errorf("second page len = %d, want 3", len(second.Tracks))
+	}
+
+	// No overlap between pages
+	ids := map[string]bool{}
+	for _, tr := range first.Tracks {
+		ids[tr.ID] = true
+	}
+	for _, tr := range second.Tracks {
+		if ids[tr.ID] {
+			t.Errorf("duplicate ID across pages: %s", tr.ID)
+		}
+	}
+}
+
+func TestGetTrack(t *testing.T) {
+	_, mux, cleanup := setupAPI(t)
+	defer cleanup()
+
+	var list listResponse
+	getJSON(t, mux, "/api/v1/tracks?limit=100", &list)
+
+	var mp3ID string
+	for _, tr := range list.Tracks {
+		if tr.Title == "MP3 Fixture" {
+			mp3ID = tr.ID
+			break
+		}
+	}
+	if mp3ID == "" {
+		t.Fatal("MP3 Fixture not found in list")
+	}
+
+	var detail apiTrackDetail
+	code := getJSON(t, mux, "/api/v1/tracks/"+mp3ID, &detail)
+	if code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", code)
+	}
+	if detail.Title != "MP3 Fixture" {
+		t.Errorf("title = %q", detail.Title)
+	}
+	if detail.LyricsSource != "embedded" {
+		t.Errorf("lyrics source = %q, want embedded", detail.LyricsSource)
+	}
+	if detail.Lyrics == "" {
+		t.Error("lyrics empty")
+	}
+}
+
+func TestGetTrackNotFound(t *testing.T) {
+	_, mux, cleanup := setupAPI(t)
+	defer cleanup()
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest("GET", "/api/v1/tracks/nonexistent", nil)
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNotFound {
+		t.Errorf("status = %d, want 404", rec.Code)
+	}
+}
+
+func TestSearch(t *testing.T) {
+	_, mux, cleanup := setupAPI(t)
+	defer cleanup()
+
+	var resp searchResponse
+	code := getJSON(t, mux, "/api/v1/search?q=Fixture", &resp)
+	if code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", code)
+	}
+	if resp.Query != "Fixture" {
+		t.Errorf("query echo = %q", resp.Query)
+	}
+	if len(resp.Tracks) < 4 {
+		// 4 fixtures have "Fixture" in title/artist/album
+		t.Errorf("tracks len = %d, want >= 4", len(resp.Tracks))
+	}
+
+	// Specific: search for the FLAC title
+	var flac searchResponse
+	getJSON(t, mux, "/api/v1/search?q=FLAC", &flac)
+	found := false
+	for _, tr := range flac.Tracks {
+		if tr.Format == "flac" {
+			found = true
+		}
+	}
+	if !found {
+		t.Error("search q=FLAC did not return FLAC fixture")
+	}
+}
+
+func TestSearchEmptyResult(t *testing.T) {
+	_, mux, cleanup := setupAPI(t)
+	defer cleanup()
+
+	var resp searchResponse
+	code := getJSON(t, mux, "/api/v1/search?q=zzzznotfound", &resp)
+	if code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", code)
+	}
+	if len(resp.Tracks) != 0 {
+		t.Errorf("tracks len = %d, want 0", len(resp.Tracks))
+	}
+	if resp.Tracks == nil {
+		t.Error("tracks is nil; want empty slice (json '[]')")
+	}
+}
+
+func TestSearchMissingQ(t *testing.T) {
+	_, mux, cleanup := setupAPI(t)
+	defer cleanup()
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest("GET", "/api/v1/search", nil)
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Errorf("status = %d, want 400", rec.Code)
+	}
+}
+
+func TestGetCover(t *testing.T) {
+	_, mux, cleanup := setupAPI(t)
+	defer cleanup()
+
+	var list listResponse
+	getJSON(t, mux, "/api/v1/tracks?limit=100", &list)
+
+	var hash string
+	for _, tr := range list.Tracks {
+		if tr.CoverHash != "" {
+			hash = tr.CoverHash
+			break
+		}
+	}
+	if hash == "" {
+		t.Fatal("no track has cover_hash")
+	}
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest("GET", "/api/v1/covers/"+hash, nil)
+	mux.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200 (body=%q)", rec.Code, rec.Body.String())
+	}
+	if rec.Body.Len() == 0 {
+		t.Error("cover body empty")
+	}
+	if ct := rec.Header().Get("Content-Type"); ct == "" {
+		t.Error("Content-Type header missing")
+	}
+	if cc := rec.Header().Get("Cache-Control"); cc == "" {
+		t.Error("Cache-Control header missing")
+	}
+}
+
+func TestGetCoverBadHash(t *testing.T) {
+	_, mux, cleanup := setupAPI(t)
+	defer cleanup()
+
+	// Too short
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest("GET", "/api/v1/covers/deadbeef", nil)
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Errorf("short hash status = %d, want 400", rec.Code)
+	}
+
+	// 64 chars but not hex (has 'z')
+	rec2 := httptest.NewRecorder()
+	req2 := httptest.NewRequest("GET", "/api/v1/covers/"+
+		"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz", nil)
+	mux.ServeHTTP(rec2, req2)
+	if rec2.Code != http.StatusBadRequest {
+		t.Errorf("non-hex status = %d, want 400", rec2.Code)
+	}
+
+	// Valid-looking hex but not in DB
+	rec3 := httptest.NewRecorder()
+	req3 := httptest.NewRequest("GET", "/api/v1/covers/"+
+		"0000000000000000000000000000000000000000000000000000000000000000", nil)
+	mux.ServeHTTP(rec3, req3)
+	if rec3.Code != http.StatusNotFound {
+		t.Errorf("unknown hash status = %d, want 404", rec3.Code)
+	}
+}
+
+func TestSanitizeFTSQuery(t *testing.T) {
+	cases := []struct {
+		in   string
+		want string
+	}{
+		{"lana", "lana*"},
+		{"lana del rey", "lana* del* rey*"},
+		{"  spaces  ", "spaces*"},
+		{"a-b-c", "a* b* c*"},
+		{"", ""},
+		{"   ", ""},
+		{"!!??**", ""},
+	}
+	for _, tc := range cases {
+		got := sanitizeFTSQuery(tc.in)
+		if got != tc.want {
+			t.Errorf("sanitize(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}
