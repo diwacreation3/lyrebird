@@ -1,0 +1,36 @@
+# Lyrebird — example Docker Compose file.
+#
+# Quick start:
+#   1. cp docker-compose.yml.example docker-compose.yml
+#   2. cp config.example.yml config.yml    (then edit it)
+#   3. export ADMIN_PASSWORD=$(openssl rand -base64 24)   # first boot only
+#   4. edit the ./music volume below to point at your library
+#   5. mkdir -p data && sudo chown -R 65532:65532 data   # distroless nonroot UID
+#   6. docker compose up -d
+#
+# Notes:
+# - The distroless image runs as UID 65532. Either chown ./data (above) or
+#   set `user:` below to your own UID/GID (e.g. "1000:1000").
+# - ./music is mounted read-only. The server never writes to the library.
+# - LYREBIRD_SERVER_LISTEN is forced to 0.0.0.0 so the container is reachable
+#   regardless of what your config.yml says (which is often 127.0.0.1 for dev).
+
+services:
+  lyrebird:
+    image: ghcr.io/diwacreation3/lyrebird:latest
+    container_name: lyrebird
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      # Required on first boot (used starting from M2; keep it set).
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?ADMIN_PASSWORD is required}
+      LYREBIRD_SERVER_LISTEN: 0.0.0.0:8080
+      # Uncomment for HTTP-only local testing (cookie_secure defaults true):
+      # LYREBIRD_AUTH_COOKIE_SECURE: "false"
+    volumes:
+      - ./config.yml:/etc/lyrebird/config.yml:ro
+      - ./music:/music:ro
+      - ./data:/data
+    # Uncomment if ./data is owned by a different UID:
+    # user: "1000:1000"
