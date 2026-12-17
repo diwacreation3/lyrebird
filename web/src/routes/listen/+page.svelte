@@ -16,48 +16,56 @@
 	<title>{cur ? `${cur.title} · Listen` : 'Listen'} · Lyrebird</title>
 </svelte:head>
 
-<div class="relative flex flex-1 flex-col overflow-hidden">
+<div class="relative flex h-full min-h-0 flex-1 flex-col overflow-y-auto lg:overflow-hidden">
 	{#if cur}
 		<AmbientBackdrop />
 
-		<div class="relative mx-auto w-full max-w-5xl flex-1 px-4 py-8 lg:py-12">
-			<div class="grid items-center gap-10 lg:grid-cols-[minmax(0,1fr)_340px]">
+		<div
+			class="relative z-10 mx-auto flex h-full min-h-0 w-full max-w-6xl flex-col px-4 py-4 lg:py-6"
+		>
+			<div
+				class="grid min-h-0 flex-1 grid-cols-1 items-center gap-6 lg:grid-cols-[minmax(0,1fr)_360px]"
+			>
 				<!-- Turntable: cover, meta, progress, transport -->
-				<div class="flex flex-col items-center gap-6">
+				<div class="flex min-h-0 flex-col items-center justify-center gap-4">
 					<div
-						class="relative aspect-square w-full max-w-[440px] overflow-hidden rounded-3xl shadow-2xl shadow-black/25"
+						class="relative aspect-square w-full max-w-[min(440px,54vh)] overflow-hidden rounded-3xl shadow-2xl shadow-black/25"
 					>
 						<Cover src={cur.coverUrl} alt="" />
 					</div>
 
-					<div class="w-full max-w-[440px]">
+					<div class="w-full max-w-[min(440px,54vh)]">
 						<div class="flex items-center justify-center gap-2">
 							<Equalizer bars={5} class="shrink-0" />
 							<p class="font-mono text-[10px] uppercase tracking-[0.2em] text-ink-muted">
 								On the turntable
 							</p>
 						</div>
-						<div class="mt-2 text-center">
+						<div class="mt-1 text-center">
 							<TrackMeta track={cur} size="lg" />
 						</div>
-						<div class="mt-5">
+						<div class="mt-3">
 							<ProgressBar />
 						</div>
-						<div class="mt-4 flex justify-center">
+						<div class="mt-2 flex justify-center">
 							<Transport size="lg" showShuffle showRepeat />
 						</div>
 					</div>
 				</div>
 
 				<!-- Right column: up next + queue -->
-				<aside class="flex flex-col gap-4">
-					<UpNext />
+				<aside class="flex min-h-0 flex-col gap-3 lg:h-full lg:justify-center">
+					<div class="shrink-0">
+						<UpNext />
+					</div>
 
-					<div class="rounded-xl border border-line bg-surface/60 p-3 backdrop-blur-sm">
-						<p class="font-mono text-[10px] uppercase tracking-[0.2em] text-ink-muted">
+					<div
+						class="flex min-h-0 flex-1 flex-col rounded-xl border border-line bg-surface/60 p-3 backdrop-blur-sm lg:max-h-[52vh]"
+					>
+						<p class="shrink-0 font-mono text-[10px] uppercase tracking-[0.2em] text-ink-muted">
 							Queue · {queue.tracks.length}
 						</p>
-						<ul class="mt-2 max-h-72 divide-y divide-line overflow-y-auto pr-1">
+						<ul class="mt-2 min-h-0 flex-1 divide-y divide-line overflow-y-auto pr-1">
 							{#each queue.tracks as t, i (t.id)}
 								{@const isCurrent = i === queue.index}
 								<li>

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { palette } from '#lib/player/palette.svelte.js';
+	import { player } from '#lib/player/player.svelte.js';
 
 	interface Props {
 		intensity?: number;
@@ -30,21 +31,27 @@
 <div
 	class="pointer-events-none absolute inset-0 overflow-hidden {className}"
 	aria-hidden="true"
-	style="opacity:{intensity}"
+	style="opacity:{intensity}; --energy:{player.energy}"
 >
+	<!-- Crossfading blurred cover layers. Transform scales slightly with energy. -->
 	<div
-		class="absolute inset-0 scale-125 bg-cover bg-center blur-3xl saturate-150 transition-opacity duration-[900ms] ease-out"
+		class="absolute inset-0 origin-center bg-cover bg-center blur-3xl saturate-150 transition-opacity duration-[900ms] ease-out will-change-[opacity,transform]"
 		style:background-image={layer0 ? `url(${layer0})` : 'none'}
 		style:opacity={active === 0 && layer0 ? 0.75 : 0}
+		style:transform="scale(calc(1.22 + var(--energy) * 0.10))"
 	></div>
 	<div
-		class="absolute inset-0 scale-125 bg-cover bg-center blur-3xl saturate-150 transition-opacity duration-[900ms] ease-out"
+		class="absolute inset-0 origin-center bg-cover bg-center blur-3xl saturate-150 transition-opacity duration-[900ms] ease-out will-change-[opacity,transform]"
 		style:background-image={layer1 ? `url(${layer1})` : 'none'}
 		style:opacity={active === 1 && layer1 ? 0.75 : 0}
+		style:transform="scale(calc(1.22 + var(--energy) * 0.10))"
 	></div>
+
+	<!-- Accent wash breathes with the audio energy. -->
 	<div
-		class="absolute inset-0"
-		style="background: radial-gradient(60% 55% at 25% 20%, color-mix(in oklch, var(--color-accent) 45%, transparent), transparent 70%)"
+		class="absolute inset-0 origin-center will-change-[opacity,transform]"
+		style="background: radial-gradient(60% 55% at 25% 20%, color-mix(in oklch, var(--color-accent) 45%, transparent), transparent 70%); opacity: calc(0.45 + var(--energy) * 0.45); transform: scale(calc(1 + var(--energy) * 0.08));"
 	></div>
+
 	<div class="absolute inset-0 bg-canvas/60"></div>
 </div>
