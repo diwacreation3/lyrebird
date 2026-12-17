@@ -18,7 +18,7 @@ class PlayerController {
 	#ctx: AudioContext | null = null;
 	#analyser: AnalyserNode | null = null;
 	#source: MediaElementAudioSourceNode | null = null;
-	#energyBuf: Float32Array | null = null;
+	#energyBuf: Float32Array<ArrayBuffer> | null = null;
 	#rafId: number | null = null;
 	#endedCb: (() => void) | null = null;
 	#attached = false;
