@@ -1,0 +1,67 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Lyrics store: fetches track detail (carries the LRC) and parses it.
+
+import { api } from '../api.js';
+import { parseLrc, type LyricLine } from '../lyrics.js';
+
+interface Cached {
+	lines: LyricLine[];
+	source: string | null;
+}
+
+class LyricsController {
+	trackId = $state<string | null>(null);
+	lines = $state<LyricLine[]>([]);
+	source = $state<string | null>(null);
+	loading = $state(false);
+	error = $state<string | null>(null);
+
+	#cache = new Map<string, Cached>();
+	#reqId = 0;
+
+	clear(): void {
+		this.trackId = null;
+		this.lines = [];
+		this.source = null;
+		this.loading = false;
+		this.error = null;
+	}
+
+	async load(id: string): Promise<void> {
+		if (this.trackId === id && !this.error) return;
+
+		this.trackId = id;
+
+		const cached = this.#cache.get(id);
+		if (cached) {
+			this.lines = cached.lines;
+			this.source = cached.source;
+			this.loading = false;
+			this.error = null;
+			return;
+		}
+
+		const req = ++this.#reqId;
+		this.loading = true;
+		this.error = null;
+		this.lines = [];
+		this.source = null;
+
+		try {
+			const detail = await api.getTrack(id);
+			if (req !== this.#reqId) return;
+			const lines = detail.lyrics ? parseLrc(detail.lyrics) : [];
+			const source = detail.lyrics_source ?? null;
+			this.#cache.set(id, { lines, source });
+			this.lines = lines;
+			this.source = source;
+		} catch (err) {
+			if (req !== this.#reqId) return;
+			this.error = err instanceof Error ? err.message : 'failed to load lyrics';
+		} finally {
+			if (req === this.#reqId) this.loading = false;
+		}
+	}
+}
+
+export const lyrics = new LyricsController();
