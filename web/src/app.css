@@ -200,3 +200,83 @@ html[data-theme='daylight'] {
 		scroll-behavior: auto !important;
 	}
 }
+
+/* ------------------------------------------------------------------ */
+/* Palette engine — registered custom properties so the per-track     */
+/* accent animates. Values are set inline on <html> by                */
+/* src/lib/player/palette.svelte.ts.                                  */
+/* ------------------------------------------------------------------ */
+
+@property --color-accent {
+	syntax: '<color>';
+	inherits: true;
+	initial-value: #2d6f66;
+}
+
+@property --color-accent-fg {
+	syntax: '<color>';
+	inherits: true;
+	initial-value: #f3f2ec;
+}
+
+@property --color-accent-muted {
+	syntax: '<color>';
+	inherits: true;
+	initial-value: #21534c;
+}
+
+@property --color-accent-subtle {
+	syntax: '<color>';
+	inherits: true;
+	initial-value: #dcebe8;
+}
+
+html {
+	transition:
+		background-color var(--duration-standard) var(--ease-out-quint),
+		color var(--duration-standard) var(--ease-out-quint),
+		--color-accent var(--duration-palette) var(--ease-out-quint),
+		--color-accent-muted var(--duration-palette) var(--ease-out-quint),
+		--color-accent-subtle var(--duration-palette) var(--ease-out-quint),
+		--color-accent-fg 300ms var(--ease-out-quint) 1100ms;
+}
+
+/* ------------------------------------------------------------------ */
+/* Palette engine — registered custom properties so the per-track     */
+/* accent animates. Values are set inline on <html> by                */
+/* src/lib/player/palette.svelte.ts.                                  */
+/* ------------------------------------------------------------------ */
+
+@property --color-accent {
+	syntax: '<color>';
+	inherits: true;
+	initial-value: #2d6f66;
+}
+
+@property --color-accent-fg {
+	syntax: '<color>';
+	inherits: true;
+	initial-value: #f3f2ec;
+}
+
+@property --color-accent-muted {
+	syntax: '<color>';
+	inherits: true;
+	initial-value: #21534c;
+}
+
+@property --color-accent-subtle {
+	syntax: '<color>';
+	inherits: true;
+	initial-value: #dcebe8;
+}
+
+html {
+	transition:
+		background-color var(--duration-standard) var(--ease-out-quint),
+		color var(--duration-standard) var(--ease-out-quint),
+		--color-accent var(--duration-palette) var(--ease-out-quint),
+		--color-accent-muted var(--duration-palette) var(--ease-out-quint),
+		--color-accent-subtle var(--duration-palette) var(--ease-out-quint),
+		--color-accent-fg 300ms var(--ease-out-quint) 1100ms;
+}
