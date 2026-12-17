@@ -1,13 +1,24 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
+	import { auth } from '#lib/auth.svelte.js';
 	import ThemeSwitcher from '../lib/components/ThemeSwitcher.svelte';
+
+	async function signOut() {
+		await auth.logout();
+		await goto('/login', { replaceState: true });
+	}
 </script>
 
 <main class="min-h-screen bg-canvas text-ink transition-colors duration-500">
 	<div class="mx-auto flex min-h-screen max-w-2xl flex-col items-center justify-center gap-8 px-6 py-16">
-		<header class="flex flex-col items-center gap-2 text-center">
-			<h1 class="font-display text-display text-ink">Lyrebird</h1>
-			<p class="text-base text-ink-muted">Your shelf is waiting.</p>
-		</header>
+			<header
+		class="fixed top-4 right-4 z-10 flex items-center gap-3 text-xs font-mono text-ink-muted"
+	>
+		{#if auth.current}
+			<span>signed in as <span class="text-ink">{auth.current.username}</span></span>
+			<button type="button" onclick={signOut} class="underline hover:text-ink">sign out</button>
+		{/if}
+	</header>
 
 		<ThemeSwitcher />
 
