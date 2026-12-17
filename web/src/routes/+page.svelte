@@ -1,8 +1,14 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
-	import { api, coverUrl, toClientTrack, type ServerTrack } from '#lib/api.js';
-	import { queue } from '#lib/player/queue.svelte.js';
-	import Cover from '#lib/ui/parts/Cover.svelte';
+	import { onMount } from "svelte";
+	import {
+		api,
+		coverUrl,
+		toClientTrack,
+		type ServerTrack,
+	} from "#lib/api.js";
+	import { queue } from "#lib/player/queue.svelte.js";
+	import Cover from "#lib/ui/parts/Cover.svelte";
+	import Equalizer from "#lib/ui/parts/Equalizer.svelte";
 
 	let tracks = $state<ServerTrack[]>([]);
 	let cursor = $state<string | undefined>(undefined);
@@ -22,7 +28,8 @@
 			cursor = res.next_cursor;
 			done = !res.next_cursor;
 		} catch (err) {
-			error = err instanceof Error ? err.message : 'Failed to load library';
+			error =
+				err instanceof Error ? err.message : "Failed to load library";
 		} finally {
 			loading = false;
 		}
@@ -37,7 +44,7 @@
 			cursor = res.next_cursor;
 			done = !res.next_cursor;
 		} catch (err) {
-			error = err instanceof Error ? err.message : 'Failed to load more';
+			error = err instanceof Error ? err.message : "Failed to load more";
 		} finally {
 			loadingMore = false;
 		}
@@ -60,20 +67,29 @@
 	<header class="mb-6 flex items-end justify-between">
 		<div>
 			<h1 class="font-display text-heading text-ink">Library</h1>
-			<p class="mt-1 text-sm text-ink-muted">{tracks.length} tracks loaded</p>
+			<p class="mt-1 text-sm text-ink-muted">
+				{tracks.length} tracks loaded
+			</p>
 		</div>
 	</header>
 
 	{#if error}
-		<p class="rounded-lg border border-line bg-surface-2 px-3 py-2 text-sm text-ink" role="alert">
+		<p
+			class="rounded-lg border border-line bg-surface-2 px-3 py-2 text-sm text-ink"
+			role="alert"
+		>
 			{error}
 		</p>
 	{:else if loading}
 		<p class="text-sm text-ink-muted">Loading the shelf…</p>
 	{:else if tracks.length === 0}
-		<p class="text-sm text-ink-muted">Nothing on the shelf. Import a record.</p>
+		<p class="text-sm text-ink-muted">
+			Nothing on the shelf. Import a record.
+		</p>
 	{:else}
-		<ul class="divide-y divide-line rounded-2xl border border-line bg-surface">
+		<ul
+			class="divide-y divide-line rounded-2xl border border-line bg-surface"
+		>
 			{#each tracks as t, i (t.id)}
 				{@const current = queue.current?.id === t.id}
 				<li>
@@ -84,22 +100,33 @@
 							: 'hover:bg-surface-2'}"
 						onclick={() => play(i)}
 					>
-						<span class="w-6 text-right font-mono text-[11px] text-ink-muted">{i + 1}</span>
-						<div class="size-10 shrink-0 overflow-hidden rounded-md">
+						<span
+							class="w-6 text-right font-mono text-[11px] text-ink-muted"
+						>
+							{i + 1}
+						</span>
+						<div
+							class="size-10 shrink-0 overflow-hidden rounded-md"
+						>
 							<Cover src={coverUrl(t.cover_hash)} alt="" />
 						</div>
 						<div class="min-w-0 flex-1">
 							<p class="truncate text-sm font-medium text-ink">
-								{t.title?.trim() || t.path.split('/').pop()}
+								{t.title?.trim() || t.path.split("/").pop()}
 							</p>
 							<p class="truncate text-xs text-ink-muted">
-								{t.artist || 'Unknown Artist'}{#if t.album} · {t.album}{/if}
+								{t.artist || "Unknown Artist"}{#if t.album}
+									· {t.album}{/if}
 							</p>
 						</div>
+						{#if current}
+							<Equalizer bars={3} class="mr-2 shrink-0" />
+						{/if}
 						<span
 							class="hidden font-mono text-[10px] uppercase tracking-wider text-ink-muted sm:inline"
-							>{t.format}</span
 						>
+							{t.format}
+						</span>
 					</button>
 				</li>
 			{/each}
@@ -113,7 +140,7 @@
 					disabled={loadingMore}
 					onclick={() => void loadMore()}
 				>
-					{loadingMore ? 'Loading…' : 'Load more'}
+					{loadingMore ? "Loading…" : "Load more"}
 				</button>
 			</div>
 		{/if}
