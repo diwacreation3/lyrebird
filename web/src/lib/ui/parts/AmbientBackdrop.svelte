@@ -1,0 +1,50 @@
+<script lang="ts">
+	import { palette } from '#lib/player/palette.svelte.js';
+
+	interface Props {
+		intensity?: number;
+		class?: string;
+	}
+	let { intensity = 1, class: className = '' }: Props = $props();
+
+	let layer0 = $state<string | null>(null);
+	let layer1 = $state<string | null>(null);
+	let active = $state<0 | 1>(0);
+	let lastUrl: string | null = null;
+
+	$effect(() => {
+		const url = palette.ambient;
+		if (url === lastUrl) return;
+		lastUrl = url;
+		if (!url) return;
+		if (active === 0) {
+			layer1 = url;
+			active = 1;
+		} else {
+			layer0 = url;
+			active = 0;
+		}
+	});
+</script>
+
+<div
+	class="pointer-events-none absolute inset-0 overflow-hidden {className}"
+	aria-hidden="true"
+	style="opacity:{intensity}"
+>
+	<div
+		class="absolute inset-0 scale-125 bg-cover bg-center blur-3xl saturate-150 transition-opacity duration-[900ms] ease-out"
+		style:background-image={layer0 ? `url(${layer0})` : 'none'}
+		style:opacity={active === 0 && layer0 ? 0.75 : 0}
+	></div>
+	<div
+		class="absolute inset-0 scale-125 bg-cover bg-center blur-3xl saturate-150 transition-opacity duration-[900ms] ease-out"
+		style:background-image={layer1 ? `url(${layer1})` : 'none'}
+		style:opacity={active === 1 && layer1 ? 0.75 : 0}
+	></div>
+	<div
+		class="absolute inset-0"
+		style="background: radial-gradient(60% 55% at 25% 20%, color-mix(in oklch, var(--color-accent) 45%, transparent), transparent 70%)"
+	></div>
+	<div class="absolute inset-0 bg-canvas/60"></div>
+</div>
