@@ -80,18 +80,21 @@ export interface SearchResponse {
 	tracks: ServerTrack[];
 	query: string;
 }
+
 export interface FetchLyricsResponse {
 	fetched: boolean;
 	lyrics?: string;
 	lyrics_source?: string;
 	reason?: string;
 }
+
 export interface ServerPlaylist {
 	id: string;
 	name: string;
 	track_count: number;
 	created_at: number;
 	updated_at: number;
+	contains_track?: boolean;
 }
 
 export interface ServerPlaylistDetail extends ServerPlaylist {
@@ -105,6 +108,14 @@ export interface ListPlaylistsResponse {
 export interface AddTrackResponse {
 	added: boolean;
 	playlist: ServerPlaylistDetail;
+}
+
+export interface FavoritesResponse {
+	tracks: ServerTrack[];
+}
+
+export interface FavoriteToggleResponse {
+	favorited: boolean;
 }
 
 export const api = {
@@ -130,11 +141,16 @@ export const api = {
 		const qs = new URLSearchParams({ q, limit: String(limit) });
 		return request<SearchResponse>(`/api/v1/search?${qs}`);
 	},
+
 	fetchLyrics: (id: string) =>
 		request<FetchLyricsResponse>(`/api/v1/tracks/${encodeURIComponent(id)}/lyrics/fetch`, {
 			method: 'POST'
 		}),
-			listPlaylists: () => request<ListPlaylistsResponse>('/api/v1/playlists'),
+
+	listPlaylists: (trackId?: string) => {
+		const qs = trackId ? `?track_id=${encodeURIComponent(trackId)}` : '';
+		return request<ListPlaylistsResponse>(`/api/v1/playlists${qs}`);
+	},
 
 	createPlaylist: (name: string) =>
 		request<ServerPlaylist>('/api/v1/playlists', {
@@ -171,6 +187,18 @@ export const api = {
 			method: 'PUT',
 			body: JSON.stringify({ track_ids: trackIds })
 		}),
+
+	listFavorites: () => request<FavoritesResponse>('/api/v1/favorites'),
+
+	addFavorite: (trackId: string) =>
+		request<FavoriteToggleResponse>(`/api/v1/favorites/${encodeURIComponent(trackId)}`, {
+			method: 'POST'
+		}),
+
+	removeFavorite: (trackId: string) =>
+		request<FavoriteToggleResponse>(`/api/v1/favorites/${encodeURIComponent(trackId)}`, {
+			method: 'DELETE'
+		})
 };
 
 export function coverUrl(hash: string | undefined): string | undefined {
