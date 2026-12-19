@@ -63,7 +63,7 @@
 							<Transport size="lg" showShuffle showRepeat />
 						</div>
 						<div class="mt-3 flex items-center justify-center gap-2">
-							<FavoriteButton trackId={cur.id} />
+							<FavoriteButton trackId={cur.id} variant="pill" />
 							<AddToPlaylistButton trackId={cur.id} variant="text" direction="up" />
 						</div>
 					</div>
