@@ -75,14 +75,17 @@
 				</div>
 
 				<!-- Right column: up next + queue -->
-				<aside
+								<aside
 					class="order-3 flex min-h-0 flex-col gap-3 lg:order-2 lg:h-full xl:order-3 xl:justify-center"
 				>
 					<div class="shrink-0">
 						<UpNext />
 					</div>
 
-											<div class="flex shrink-0 items-center justify-between gap-2">
+					<div
+						class="flex min-h-0 flex-1 flex-col rounded-xl border border-line bg-surface/60 p-3 backdrop-blur-sm lg:max-h-[52vh]"
+					>
+						<div class="flex shrink-0 items-center justify-between gap-2">
 							{#if queue.source?.href}
 								<a
 									href={queue.source.href}
@@ -100,6 +103,27 @@
 								{queue.tracks.length}
 							</span>
 						</div>
+
+						<ul class="mt-2 min-h-0 flex-1 divide-y divide-line overflow-y-auto pr-1">
+							{#each queue.tracks as t, i (t.id)}
+								{@const isCurrent = i === queue.index}
+								<li>
+									<button
+										type="button"
+										class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors {isCurrent
+											? 'text-accent'
+											: 'text-ink-muted hover:text-ink'}"
+										onclick={() => void queue.playIndex(i, true)}
+									>
+										<span class="w-5 shrink-0 text-right font-mono text-[10px] tabular-nums">
+											{i + 1}
+										</span>
+										<span class="truncate">{t.title}</span>
+									</button>
+								</li>
+							{/each}
+						</ul>
+					</div>
 				</aside>
 			</div>
 		</div>
