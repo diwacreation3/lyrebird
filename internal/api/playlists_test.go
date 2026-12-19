@@ -333,3 +333,41 @@ func TestPlaylistDeletedTracksHidden(t *testing.T) {
 		t.Errorf("deleted track still shown: %d tracks", len(detail.Tracks))
 	}
 }
+
+func TestListPlaylistsContainsTrack(t *testing.T) {
+	_, mux, cleanup := setupAPI(t)
+	defer cleanup()
+	cookie := loginAsAlice(t, mux)
+
+	var list listResponse
+	getJSONAuth(t, mux, cookie, "/api/v1/tracks?limit=100", &list)
+	tid := list.Tracks[0].ID
+
+	p1 := createTestPlaylist(t, mux, cookie, "With Track")
+	createTestPlaylist(t, mux, cookie, "Empty")
+
+	rec := doJSON(t, mux, cookie, "POST", "/api/v1/playlists/"+p1.ID+"/tracks", `{"track_id":"`+tid+`"}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("add track status = %d", rec.Code)
+	}
+
+	rec = doJSON(t, mux, cookie, "GET", "/api/v1/playlists?track_id="+tid, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("list with track_id status = %d", rec.Code)
+	}
+	var resp listPlaylistsResponse
+	json.Unmarshal(rec.Body.Bytes(), &resp)
+	if len(resp.Playlists) != 2 {
+		t.Fatalf("playlists = %d, want 2", len(resp.Playlists))
+	}
+	for _, p := range resp.Playlists {
+		if p.ContainsTrack == nil {
+			t.Errorf("playlist %q missing contains_track", p.Name)
+			continue
+		}
+		want := p.ID == p1.ID
+		if *p.ContainsTrack != want {
+			t.Errorf("playlist %q contains_track = %v, want %v", p.Name, *p.ContainsTrack, want)
+		}
+	}
+}

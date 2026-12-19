@@ -15,11 +15,12 @@ import (
 )
 
 type playlistSummary struct {
-	ID         string `json:"id"`
-	Name       string `json:"name"`
-	TrackCount int    `json:"track_count"`
-	CreatedAt  int64  `json:"created_at"`
-	UpdatedAt  int64  `json:"updated_at"`
+	ID            string `json:"id"`
+	Name          string `json:"name"`
+	TrackCount    int    `json:"track_count"`
+	CreatedAt     int64  `json:"created_at"`
+	UpdatedAt     int64  `json:"updated_at"`
+	ContainsTrack *bool  `json:"contains_track,omitempty"`
 }
 
 type playlistDetail struct {
@@ -115,13 +116,30 @@ func (h *Handler) listPlaylists(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	rows, err := h.DB.QueryContext(r.Context(), `
-		SELECT p.id, p.name, p.created_at, p.updated_at,
-		       (SELECT COUNT(*) FROM playlist_tracks pt WHERE pt.playlist_id = p.id) AS track_count
-		FROM playlists p
-		WHERE p.owner_id = ?
-		ORDER BY p.updated_at DESC, p.rowid DESC
-	`, sess.UserID)
+	trackID := strings.TrimSpace(r.URL.Query().Get("track_id"))
+
+	var (
+		rows *sql.Rows
+		err  error
+	)
+	if trackID != "" {
+		rows, err = h.DB.QueryContext(r.Context(), `
+			SELECT p.id, p.name, p.created_at, p.updated_at,
+			       (SELECT COUNT(*) FROM playlist_tracks pt WHERE pt.playlist_id = p.id) AS track_count,
+			       EXISTS(SELECT 1 FROM playlist_tracks x WHERE x.playlist_id = p.id AND x.track_id = ?) AS contains_track
+			FROM playlists p
+			WHERE p.owner_id = ?
+			ORDER BY p.updated_at DESC, p.rowid DESC
+		`, trackID, sess.UserID)
+	} else {
+		rows, err = h.DB.QueryContext(r.Context(), `
+			SELECT p.id, p.name, p.created_at, p.updated_at,
+			       (SELECT COUNT(*) FROM playlist_tracks pt WHERE pt.playlist_id = p.id) AS track_count
+			FROM playlists p
+			WHERE p.owner_id = ?
+			ORDER BY p.updated_at DESC, p.rowid DESC
+		`, sess.UserID)
+	}
 	if err != nil {
 		slog.Error("listPlaylists", "err", err)
 		writeError(w, http.StatusInternalServerError, "query failed")
@@ -132,10 +150,21 @@ func (h *Handler) listPlaylists(w http.ResponseWriter, r *http.Request) {
 	out := []playlistSummary{}
 	for rows.Next() {
 		var p playlistSummary
-		if err := rows.Scan(&p.ID, &p.Name, &p.CreatedAt, &p.UpdatedAt, &p.TrackCount); err != nil {
-			slog.Error("listPlaylists scan", "err", err)
-			writeError(w, http.StatusInternalServerError, "scan failed")
-			return
+		if trackID != "" {
+			var contains int
+			if err := rows.Scan(&p.ID, &p.Name, &p.CreatedAt, &p.UpdatedAt, &p.TrackCount, &contains); err != nil {
+				slog.Error("listPlaylists scan", "err", err)
+				writeError(w, http.StatusInternalServerError, "scan failed")
+				return
+			}
+			b := contains > 0
+			p.ContainsTrack = &b
+		} else {
+			if err := rows.Scan(&p.ID, &p.Name, &p.CreatedAt, &p.UpdatedAt, &p.TrackCount); err != nil {
+				slog.Error("listPlaylists scan", "err", err)
+				writeError(w, http.StatusInternalServerError, "scan failed")
+				return
+			}
 		}
 		out = append(out, p)
 	}
