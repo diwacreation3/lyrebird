@@ -118,6 +118,29 @@ export interface FavoriteToggleResponse {
 	favorited: boolean;
 }
 
+export interface HistoryPlay {
+	id: number;
+	played_at: number;
+	ms_played: number;
+	duration_ms: number;
+	track: ServerTrack;
+}
+
+export interface HistoryResponse {
+	plays: HistoryPlay[];
+	next_cursor?: number;
+}
+
+export interface ArtistCount {
+	artist: string;
+	play_count: number;
+	total_ms_played: number;
+}
+
+export interface TopArtistsResponse {
+	artists: ArtistCount[];
+}
+
 export const api = {
 	me: () => request<UserResponse>('/api/v1/auth/me'),
 
@@ -198,7 +221,18 @@ export const api = {
 	removeFavorite: (trackId: string) =>
 		request<FavoriteToggleResponse>(`/api/v1/favorites/${encodeURIComponent(trackId)}`, {
 			method: 'DELETE'
-		})
+		}),
+
+	listHistory: (cursor?: number, limit = 50) => {
+		const qs = new URLSearchParams({ limit: String(limit) });
+		if (cursor) qs.set('cursor', String(cursor));
+		return request<HistoryResponse>(`/api/v1/history?${qs}`);
+	},
+
+	topArtists: (limit = 20) => {
+		const qs = new URLSearchParams({ limit: String(limit) });
+		return request<TopArtistsResponse>(`/api/v1/artists/top?${qs}`);
+	}
 };
 
 export function coverUrl(hash: string | undefined): string | undefined {

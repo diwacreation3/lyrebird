@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { api, coverUrl, toClientTrack, type ServerTrack } from '#lib/api.js';
+	import { api, coverUrl, toClientTrack, type ServerTrack, type ArtistCount } from '#lib/api.js';
 	import { queue } from '#lib/player/queue.svelte.js';
 	import { favorites } from '#lib/favorites.svelte.js';
 	import Cover from '#lib/ui/parts/Cover.svelte';
@@ -14,6 +14,8 @@
 	let loadingMore = $state(false);
 	let done = $state(false);
 	let error = $state<string | null>(null);
+
+	let topArtists = $state<ArtistCount[]>([]);
 
 	const PAGE = 100;
 
@@ -47,6 +49,15 @@
 		}
 	}
 
+	async function loadTopArtists() {
+		try {
+			const res = await api.topArtists(10);
+			topArtists = res.artists;
+		} catch {
+			/* non-critical */
+		}
+	}
+
 	async function play(idx: number) {
 		await queue.setQueue(tracks.map(toClientTrack), idx, true, {
 			label: 'Library',
@@ -57,6 +68,7 @@
 	onMount(() => {
 		void loadFirst();
 		void favorites.ensureLoaded();
+		void loadTopArtists();
 	});
 </script>
 
@@ -71,6 +83,22 @@
 			<p class="mt-1 text-sm text-ink-muted">{tracks.length} tracks loaded</p>
 		</div>
 	</header>
+
+	{#if topArtists.length > 0}
+		<section class="mb-6 rounded-2xl border border-line bg-surface p-4">
+			<p class="font-mono text-[10px] uppercase tracking-[0.2em] text-ink-muted">Top artists</p>
+			<ul class="mt-3 flex flex-wrap gap-2">
+				{#each topArtists as a (a.artist)}
+					<li
+						class="rounded-full border border-line bg-surface-2 px-3 py-1 text-sm text-ink"
+					>
+						{a.artist}
+						<span class="ml-1 font-mono text-[10px] text-ink-muted">· {a.play_count}</span>
+					</li>
+				{/each}
+			</ul>
+		</section>
+	{/if}
 
 	{#if error}
 		<p class="rounded-lg border border-line bg-surface-2 px-3 py-2 text-sm text-ink" role="alert">
