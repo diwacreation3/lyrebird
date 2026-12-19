@@ -10,7 +10,7 @@ class PlayerController {
 	loading = $state(false);
 	error = $state<string | null>(null);
 	volume = $state(1);
-	energy = $state(0); // 0..1, smoothed RMS
+	energy = $state(0);
 	currentSrc = $state<string | null>(null);
 
 	// internal
@@ -20,7 +20,7 @@ class PlayerController {
 	#source: MediaElementAudioSourceNode | null = null;
 	#energyBuf: Float32Array<ArrayBuffer> | null = null;
 	#rafId: number | null = null;
-	#endedCb: (() => void) | null = null;
+	#endedListeners: Set<() => void> = new Set();
 	#attached = false;
 
 	attach(): void {
@@ -68,7 +68,13 @@ class PlayerController {
 		audio.addEventListener('ended', () => {
 			this.playing = false;
 			this.#stopEnergy();
-			this.#endedCb?.();
+			for (const cb of this.#endedListeners) {
+				try {
+					cb();
+				} catch {
+					/* one bad listener shouldn't break others */
+				}
+			}
 		});
 		audio.addEventListener('error', () => {
 			this.loading = false;
@@ -160,8 +166,9 @@ class PlayerController {
 		if (this.#audio) this.#audio.volume = clamped;
 	}
 
-	onEnded(cb: (() => void) | null): void {
-		this.#endedCb = cb;
+	/** Registers an ended listener. Multiple listeners allowed. */
+	onEnded(cb: () => void): void {
+		this.#endedListeners.add(cb);
 	}
 
 	#createGraph(audio: HTMLAudioElement): void {
@@ -182,7 +189,7 @@ class PlayerController {
 		this.#energyBuf = new Float32Array(analyser.fftSize);
 	}
 
-		#startEnergy(): void {
+	#startEnergy(): void {
 		if (this.#rafId != null) return;
 		const tick = () => {
 			if (!this.playing) {
@@ -192,7 +199,6 @@ class PlayerController {
 			}
 			const audio = this.#audio;
 			if (audio) {
-				// timeupdate fires only ~4Hz; keep position frame-accurate for lyric sync.
 				const t = audio.currentTime;
 				if (t !== this.position) this.position = t;
 			}

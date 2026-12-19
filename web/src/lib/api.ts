@@ -232,7 +232,17 @@ export const api = {
 	topArtists: (limit = 20) => {
 		const qs = new URLSearchParams({ limit: String(limit) });
 		return request<TopArtistsResponse>(`/api/v1/artists/top?${qs}`);
-	}
+	},
+	reportPlay: (trackId: string, msPlayed: number, durationMs: number) =>
+		request<{ ok: boolean; id: number }>('/api/v1/play', {
+			method: 'POST',
+			body: JSON.stringify({
+				track_id: trackId,
+				ms_played: Math.round(msPlayed),
+				duration_ms: Math.round(durationMs)
+			})
+		})
+
 };
 
 export function coverUrl(hash: string | undefined): string | undefined {
