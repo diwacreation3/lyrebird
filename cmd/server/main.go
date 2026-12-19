@@ -7,6 +7,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
@@ -21,7 +22,10 @@ import (
 	"github.com/diwacreation3/lyrebird/internal/auth"
 	"github.com/diwacreation3/lyrebird/internal/config"
 	"github.com/diwacreation3/lyrebird/internal/db"
+	"github.com/diwacreation3/lyrebird/internal/enrich"
 	"github.com/diwacreation3/lyrebird/internal/scan"
+	"github.com/diwacreation3/lyrebird/internal/webui"
+	"github.com/diwacreation3/lyrebird/web"
 )
 
 var version = "0.1.0-dev"
@@ -35,6 +39,7 @@ func run() int {
 	showVersion := flag.Bool("version", false, "print version and exit")
 	healthcheck := flag.Bool("healthcheck", false, "probe local /healthz and exit 0 (ok) or 1 (fail)")
 	scanOnly := flag.Bool("scan", false, "run a one-shot library scan and exit")
+	fetchLyrics := flag.Bool("fetch-lyrics", false, "fetch missing lyrics from configured provider and exit")
 	flag.Parse()
 
 	if *showVersion {
@@ -52,6 +57,7 @@ func run() int {
 	}
 
 	setupLogging(cfg)
+	enrichClient := enrich.New(cfg.Enrichment.LyricsProvider, cfg.Enrichment.Timeout.Std())
 
 	slog.Info("lyrebird starting",
 		"version", version,
@@ -94,6 +100,21 @@ func run() int {
 		printScanStats(stats)
 		return 0
 	}
+	if *fetchLyrics {
+		if !enrichClient.Enabled() {
+			slog.Error("lyrics fetch disabled: set enrichment.lyrics_provider: lrclib in config")
+			return 1
+		}
+		stats, err := enrich.FetchMissing(context.Background(), database, enrichClient)
+		if err != nil {
+			slog.Error("fetch lyrics", "err", err)
+			return 1
+		}
+		slog.Info("fetch lyrics: done",
+			"total", stats.Total, "fetched", stats.Fetched,
+			"not_found", stats.NotFound, "errors", stats.Errors)
+		return 0
+	}
 
 	// Bootstrap admin user on first run (server mode only; --scan skips this).
 	created, err := auth.BootstrapAdmin(context.Background(), database, cfg.Admin.Username, cfg.Admin.PasswordHash)
@@ -118,9 +139,15 @@ func run() int {
 		CoversDir: filepath.Join(cfg.DataDir, "covers"),
 		MusicRoot: cfg.Library.MusicRoot,
 		Sessions:  sessions,
+		Enrich:    enrichClient,
 	}
 	apiHandler.Register(mux)
-
+	staticFS, err := fs.Sub(web.BuildFS, "build")
+	if err != nil {
+		slog.Error("web build missing from binary", "err", err)
+		return 1
+	}
+	mux.Handle("GET /", &webui.StaticHandler{FS: staticFS})
 	srv := &http.Server{
 		Handler:           mux,
 		ReadHeaderTimeout: 10 * time.Second,

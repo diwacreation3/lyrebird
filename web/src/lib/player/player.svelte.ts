@@ -1,0 +1,224 @@
+// Audio controller: wraps an HTMLAudioElement, exposes reactive state,
+// and samples RMS energy from an AnalyserNode for the VJ layer later.
+
+class PlayerController {
+	// reactive
+	position = $state(0);
+	duration = $state(0);
+	buffered = $state(0);
+	playing = $state(false);
+	loading = $state(false);
+	error = $state<string | null>(null);
+	volume = $state(1);
+	energy = $state(0); // 0..1, smoothed RMS
+	currentSrc = $state<string | null>(null);
+
+	// internal
+	#audio: HTMLAudioElement | null = null;
+	#ctx: AudioContext | null = null;
+	#analyser: AnalyserNode | null = null;
+	#source: MediaElementAudioSourceNode | null = null;
+	#energyBuf: Float32Array<ArrayBuffer> | null = null;
+	#rafId: number | null = null;
+	#endedCb: (() => void) | null = null;
+	#attached = false;
+
+	attach(): void {
+		if (this.#attached || typeof window === 'undefined') return;
+		const audio = new Audio();
+		audio.preload = 'metadata';
+		audio.volume = this.volume;
+		this.#audio = audio;
+
+		audio.addEventListener('loadedmetadata', () => {
+			this.duration = Number.isFinite(audio.duration) ? audio.duration : 0;
+		});
+		audio.addEventListener('durationchange', () => {
+			this.duration = Number.isFinite(audio.duration) ? audio.duration : 0;
+		});
+		audio.addEventListener('timeupdate', () => {
+			this.position = audio.currentTime;
+		});
+		audio.addEventListener('progress', () => {
+			try {
+				if (audio.buffered.length > 0) {
+					this.buffered = audio.buffered.end(audio.buffered.length - 1);
+				}
+			} catch {
+				/* ignore */
+			}
+		});
+		audio.addEventListener('play', () => {
+			this.playing = true;
+		});
+		audio.addEventListener('playing', () => {
+			this.playing = true;
+			this.loading = false;
+			this.#startEnergy();
+		});
+		audio.addEventListener('pause', () => {
+			this.playing = false;
+		});
+		audio.addEventListener('waiting', () => {
+			this.loading = true;
+		});
+		audio.addEventListener('canplay', () => {
+			this.loading = false;
+		});
+		audio.addEventListener('ended', () => {
+			this.playing = false;
+			this.#stopEnergy();
+			this.#endedCb?.();
+		});
+		audio.addEventListener('error', () => {
+			this.loading = false;
+			this.playing = false;
+			this.error = 'Playback failed';
+		});
+		audio.addEventListener('volumechange', () => {
+			this.volume = audio.volume;
+		});
+
+		this.#attached = true;
+	}
+
+	async load(src: string, autoplay = false): Promise<void> {
+		this.attach();
+		const audio = this.#audio;
+		if (!audio) return;
+
+		this.error = null;
+		this.loading = true;
+		this.position = 0;
+		this.duration = 0;
+		this.buffered = 0;
+		this.currentSrc = src;
+		audio.src = src;
+
+		if (autoplay) await this.play();
+	}
+
+	async play(): Promise<void> {
+		this.attach();
+		const audio = this.#audio;
+		if (!audio) return;
+		this.error = null;
+
+		if (!this.#ctx) {
+			try {
+				this.#createGraph(audio);
+			} catch {
+				/* graph is optional */
+			}
+		}
+		if (this.#ctx && this.#ctx.state === 'suspended') {
+			this.#ctx.resume().catch(() => {});
+		}
+
+		try {
+			await audio.play();
+			this.#startEnergy();
+		} catch (err: unknown) {
+			const name =
+				err && typeof err === 'object' && 'name' in err
+					? String((err as { name?: string }).name)
+					: '';
+			if (name !== 'NotAllowedError') this.error = 'Cannot play this track';
+			this.playing = false;
+		}
+	}
+
+	pause(): void {
+		this.#audio?.pause();
+	}
+
+	toggle(): void {
+		if (this.playing) this.pause();
+		else void this.play();
+	}
+
+	seek(seconds: number): void {
+		const audio = this.#audio;
+		if (!audio) return;
+		const d = Number.isFinite(audio.duration) ? audio.duration : this.duration;
+		const clamped = Math.max(0, Math.min(seconds, d || seconds));
+		try {
+			audio.currentTime = clamped;
+			this.position = clamped;
+		} catch {
+			/* not ready */
+		}
+	}
+
+	seekBy(delta: number): void {
+		this.seek((this.#audio?.currentTime ?? this.position) + delta);
+	}
+
+	setVolume(v: number): void {
+		const clamped = Math.max(0, Math.min(1, v));
+		this.volume = clamped;
+		if (this.#audio) this.#audio.volume = clamped;
+	}
+
+	onEnded(cb: (() => void) | null): void {
+		this.#endedCb = cb;
+	}
+
+	#createGraph(audio: HTMLAudioElement): void {
+		const Ctor: typeof AudioContext | undefined =
+			window.AudioContext ??
+			(window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+		if (!Ctor) return;
+		const ctx = new Ctor({ latencyHint: 'playback' });
+		const source = ctx.createMediaElementSource(audio);
+		const analyser = ctx.createAnalyser();
+		analyser.fftSize = 2048;
+		analyser.smoothingTimeConstant = 0.6;
+		source.connect(analyser);
+		analyser.connect(ctx.destination);
+		this.#ctx = ctx;
+		this.#source = source;
+		this.#analyser = analyser;
+		this.#energyBuf = new Float32Array(analyser.fftSize);
+	}
+
+		#startEnergy(): void {
+		if (this.#rafId != null) return;
+		const tick = () => {
+			if (!this.playing) {
+				this.#rafId = null;
+				this.energy = 0;
+				return;
+			}
+			const audio = this.#audio;
+			if (audio) {
+				// timeupdate fires only ~4Hz; keep position frame-accurate for lyric sync.
+				const t = audio.currentTime;
+				if (t !== this.position) this.position = t;
+			}
+			const analyser = this.#analyser;
+			const buf = this.#energyBuf;
+			if (analyser && buf) {
+				analyser.getFloatTimeDomainData(buf);
+				let sum = 0;
+				for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+				const rms = Math.sqrt(sum / buf.length);
+				const target = Math.min(1, rms * 3);
+				const alpha = target > this.energy ? 0.5 : 0.08;
+				this.energy = this.energy + (target - this.energy) * alpha;
+			}
+			this.#rafId = requestAnimationFrame(tick);
+		};
+		this.#rafId = requestAnimationFrame(tick);
+	}
+
+	#stopEnergy(): void {
+		if (this.#rafId != null) {
+			cancelAnimationFrame(this.#rafId);
+			this.#rafId = null;
+		}
+		this.energy = 0;
+	}
+}
+
+export const player = new PlayerController();
