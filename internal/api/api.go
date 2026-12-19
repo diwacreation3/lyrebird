@@ -49,6 +49,10 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/favorites/{track_id}", h.withAuth(h.addFavorite))
 	mux.HandleFunc("DELETE /api/v1/favorites/{track_id}", h.withAuth(h.removeFavorite))
 
+	mux.HandleFunc("POST /api/v1/play", h.withAuth(h.reportPlay))
+	mux.HandleFunc("GET /api/v1/history", h.withAuth(h.getHistory))
+	mux.HandleFunc("GET /api/v1/artists/top", h.withAuth(h.getTopArtists))
+
 	mux.HandleFunc("GET /stream/{id}", h.withAuth(h.stream))
 
 	// Public: login is the entry point; logout is a no-op without a cookie.
