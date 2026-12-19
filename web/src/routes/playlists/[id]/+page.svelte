@@ -74,14 +74,20 @@
 		}
 	}
 
-	async function playAll(): Promise<void> {
+		async function playAll(): Promise<void> {
 		if (!playlist || playlist.tracks.length === 0) return;
-		await queue.setQueue(playlist.tracks.map(toClientTrack), 0, true);
+		await queue.setQueue(playlist.tracks.map(toClientTrack), 0, true, {
+			label: playlist.name,
+			href: `/playlists/${playlist.id}`
+		});
 	}
 
 	async function playFrom(idx: number): Promise<void> {
 		if (!playlist) return;
-		await queue.setQueue(playlist.tracks.map(toClientTrack), idx, true);
+		await queue.setQueue(playlist.tracks.map(toClientTrack), idx, true, {
+			label: playlist.name,
+			href: `/playlists/${playlist.id}`
+		});
 	}
 
 	async function removeTrack(trackId: string): Promise<void> {

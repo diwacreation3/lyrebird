@@ -5,18 +5,26 @@ import { setPlaybackState, updateMetadata, wireMediaSessionActions } from './med
 
 const STORAGE_KEY = 'lyrebird.queue.v1';
 
+export interface QueueSource {
+	label: string;
+	href?: string;
+}
+
 interface PersistedQueue {
 	tracks: Track[];
 	index: number;
 	shuffle: boolean;
 	repeat: 'off' | 'one' | 'all';
+	source: QueueSource | null;
 }
+
 
 class QueueController {
 	tracks = $state<Track[]>([]);
 	index = $state(-1);
 	shuffle = $state(false);
 	repeat = $state<'off' | 'one' | 'all'>('off');
+	source = $state<QueueSource | null>(null);
 
 	#initialized = false;
 
@@ -60,8 +68,14 @@ class QueueController {
 		});
 	}
 
-	async setQueue(tracks: Track[], startIndex = 0, autoplay = true): Promise<void> {
+	async setQueue(
+		tracks: Track[],
+		startIndex = 0,
+		autoplay = true,
+		source: QueueSource | null = null
+	): Promise<void> {
 		this.tracks = [...tracks];
+		this.source = source;
 		if (this.tracks.length === 0) {
 			this.index = -1;
 			return;
@@ -146,6 +160,7 @@ class QueueController {
 	clear(): void {
 		this.tracks = [];
 		this.index = -1;
+		this.source = null;
 		player.pause();
 	}
 
@@ -174,7 +189,8 @@ class QueueController {
 				tracks: this.tracks,
 				index: this.index,
 				shuffle: this.shuffle,
-				repeat: this.repeat
+				repeat: this.repeat,
+				source: this.source
 			};
 			localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
 		} catch {
@@ -191,6 +207,7 @@ class QueueController {
 			this.tracks = data.tracks;
 			this.shuffle = !!data.shuffle;
 			this.repeat = data.repeat === 'one' || data.repeat === 'all' ? data.repeat : 'off';
+			this.source = data.source ?? null;
 			const i = typeof data.index === 'number' ? data.index : 0;
 			this.index = Math.min(Math.max(0, i), this.tracks.length - 1);
 			const cur = this.current;

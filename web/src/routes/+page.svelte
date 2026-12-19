@@ -50,8 +50,11 @@
 		}
 	}
 
-	async function play(idx: number) {
-		await queue.setQueue(tracks.map(toClientTrack), idx, true);
+		async function play(idx: number) {
+		await queue.setQueue(tracks.map(toClientTrack), idx, true, {
+			label: 'Library',
+			href: '/'
+		});
 	}
 
 	onMount(() => {
