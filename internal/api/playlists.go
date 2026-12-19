@@ -120,7 +120,7 @@ func (h *Handler) listPlaylists(w http.ResponseWriter, r *http.Request) {
 		       (SELECT COUNT(*) FROM playlist_tracks pt WHERE pt.playlist_id = p.id) AS track_count
 		FROM playlists p
 		WHERE p.owner_id = ?
-		ORDER BY p.updated_at DESC, p.id ASC
+		ORDER BY p.updated_at DESC, p.rowid DESC
 	`, sess.UserID)
 	if err != nil {
 		slog.Error("listPlaylists", "err", err)
