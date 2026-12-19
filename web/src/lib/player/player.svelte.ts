@@ -182,23 +182,31 @@ class PlayerController {
 		this.#energyBuf = new Float32Array(analyser.fftSize);
 	}
 
-	#startEnergy(): void {
+		#startEnergy(): void {
 		if (this.#rafId != null) return;
 		const tick = () => {
-			const analyser = this.#analyser;
-			const buf = this.#energyBuf;
-			if (!analyser || !buf || !this.playing) {
+			if (!this.playing) {
 				this.#rafId = null;
 				this.energy = 0;
 				return;
 			}
-			analyser.getFloatTimeDomainData(buf);
-			let sum = 0;
-			for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
-			const rms = Math.sqrt(sum / buf.length);
-			const target = Math.min(1, rms * 3);
-			const alpha = target > this.energy ? 0.5 : 0.08;
-			this.energy = this.energy + (target - this.energy) * alpha;
+			const audio = this.#audio;
+			if (audio) {
+				// timeupdate fires only ~4Hz; keep position frame-accurate for lyric sync.
+				const t = audio.currentTime;
+				if (t !== this.position) this.position = t;
+			}
+			const analyser = this.#analyser;
+			const buf = this.#energyBuf;
+			if (analyser && buf) {
+				analyser.getFloatTimeDomainData(buf);
+				let sum = 0;
+				for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+				const rms = Math.sqrt(sum / buf.length);
+				const target = Math.min(1, rms * 3);
+				const alpha = target > this.energy ? 0.5 : 0.08;
+				this.energy = this.energy + (target - this.energy) * alpha;
+			}
 			this.#rafId = requestAnimationFrame(tick);
 		};
 		this.#rafId = requestAnimationFrame(tick);

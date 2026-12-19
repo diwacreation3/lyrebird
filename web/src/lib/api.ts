@@ -80,6 +80,12 @@ export interface SearchResponse {
 	tracks: ServerTrack[];
 	query: string;
 }
+export interface FetchLyricsResponse {
+	fetched: boolean;
+	lyrics?: string;
+	lyrics_source?: string;
+	reason?: string;
+}
 
 export const api = {
 	me: () => request<UserResponse>('/api/v1/auth/me'),
@@ -103,7 +109,11 @@ export const api = {
 	search: (q: string, limit = 50) => {
 		const qs = new URLSearchParams({ q, limit: String(limit) });
 		return request<SearchResponse>(`/api/v1/search?${qs}`);
-	}
+	},
+	fetchLyrics: (id: string) =>
+		request<FetchLyricsResponse>(`/api/v1/tracks/${encodeURIComponent(id)}/lyrics/fetch`, {
+			method: 'POST'
+		}),
 };
 
 export function coverUrl(hash: string | undefined): string | undefined {

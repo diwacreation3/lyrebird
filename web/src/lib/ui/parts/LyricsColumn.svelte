@@ -1,10 +1,19 @@
 <script lang="ts">
 	import { player } from '#lib/player/player.svelte.js';
 	import { lyrics } from '#lib/player/lyrics.svelte.js';
+	import { api, ApiError } from '#lib/api.js';
 
 	let container = $state<HTMLDivElement | null>(null);
+	let fetching = $state(false);
+	let fetchError = $state<string | null>(null);
 
-	// Binary search: last line whose timestamp <= position.
+	// Reset transient fetch state when the track changes.
+	$effect(() => {
+		void lyrics.trackId;
+		fetchError = null;
+		fetching = false;
+	});
+
 	const activeIndex = $derived.by(() => {
 		const lines = lyrics.lines;
 		if (lines.length === 0) return -1;
@@ -24,7 +33,6 @@
 		return ans;
 	});
 
-	// Keep the active line anchored to vertical center.
 	$effect(() => {
 		const idx = activeIndex;
 		if (idx < 0 || !container) return;
@@ -37,8 +45,23 @@
 		container.scrollTo({ top, behavior: reduce ? 'auto' : 'smooth' });
 	});
 
+	async function fetchLyrics() {
+		const id = lyrics.trackId;
+		if (!id || fetching) return;
+		fetching = true;
+		fetchError = null;
+		try {
+			await api.fetchLyrics(id);
+			await lyrics.load(id, true);
+		} catch (err) {
+			fetchError = err instanceof ApiError ? err.message : 'Lyrics fetch failed';
+		} finally {
+			fetching = false;
+		}
+	}
+
 	function retry() {
-		if (lyrics.trackId) void lyrics.load(lyrics.trackId);
+		if (lyrics.trackId) void lyrics.load(lyrics.trackId, true);
 	}
 </script>
 
@@ -63,10 +86,23 @@
 				<button type="button" class="underline hover:text-ink" onclick={retry}>Retry</button>
 			</p>
 		{:else if lyrics.lines.length === 0}
-			<p class="text-sm text-ink-muted">No lyrics yet.</p>
-			<p class="mt-1 text-xs text-ink-muted/70">
-				Drop a .lrc file next to the track and rescan.
-			</p>
+			<div class="space-y-3">
+				<p class="text-sm text-ink-muted">No lyrics yet.</p>
+				<button
+					type="button"
+					onclick={fetchLyrics}
+					disabled={fetching}
+					class="rounded-full border border-line bg-surface px-3 py-1.5 text-xs text-ink transition-colors hover:bg-surface-2 disabled:opacity-50"
+				>
+					{fetching ? 'Fetching…' : 'Fetch lyrics'}
+				</button>
+				{#if fetchError}
+					<p class="text-xs text-ink-muted" role="alert">{fetchError}</p>
+				{/if}
+				<p class="text-xs text-ink-muted/70">
+					Or drop a .lrc file next to the track and rescan.
+				</p>
+			</div>
 		{:else}
 			<div
 				bind:this={container}
@@ -78,7 +114,7 @@
 						<li data-line={i}>
 							<button
 								type="button"
-								class="block w-full rounded-md px-2 py-1.5 text-left font-display text-lyric leading-snug transition-[color,opacity] duration-300 {active
+								class="block w-full rounded-md px-2 py-1.5 text-left font-display text-xl xl:text-[1.35rem] leading-snug transition-[color,opacity] duration-200 {active
 									? 'text-accent opacity-100'
 									: 'text-ink-muted opacity-45 hover:opacity-75'}"
 								onclick={() => player.seek(line.time)}

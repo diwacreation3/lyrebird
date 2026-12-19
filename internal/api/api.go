@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	"github.com/diwacreation3/lyrebird/internal/auth"
+	"github.com/diwacreation3/lyrebird/internal/enrich"
 )
 
 // Handler serves the /api/v1/* endpoints.
@@ -24,6 +25,7 @@ type Handler struct {
 	CoversDir string
 	MusicRoot string
 	Sessions  *auth.Manager
+	Enrich    *enrich.Client
 }
 
 // Register attaches all API routes to the given mux.
@@ -32,6 +34,7 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/tracks/{id}", h.withAuth(h.getTrack))
 	mux.HandleFunc("GET /api/v1/search", h.withAuth(h.search))
 	mux.HandleFunc("GET /api/v1/covers/{hash}", h.withAuth(h.getCover))
+	mux.HandleFunc("POST /api/v1/tracks/{id}/lyrics/fetch", h.withAuth(h.fetchLyrics))
 	mux.HandleFunc("GET /stream/{id}", h.withAuth(h.stream))
 
 	// Public: login is the entry point; logout is a no-op without a cookie.

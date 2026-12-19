@@ -27,13 +27,14 @@ class LyricsController {
 		this.error = null;
 	}
 
-	async load(id: string): Promise<void> {
-		if (this.trackId === id && !this.error) return;
+	async load(id: string, force = false): Promise<void> {
+		if (!force && this.trackId === id && !this.error) return;
+		if (force) this.#cache.delete(id);
 
 		this.trackId = id;
 
 		const cached = this.#cache.get(id);
-		if (cached) {
+		if (cached && !force) {
 			this.lines = cached.lines;
 			this.source = cached.source;
 			this.loading = false;
@@ -44,8 +45,10 @@ class LyricsController {
 		const req = ++this.#reqId;
 		this.loading = true;
 		this.error = null;
-		this.lines = [];
-		this.source = null;
+		if (!cached) {
+			this.lines = [];
+			this.source = null;
+		}
 
 		try {
 			const detail = await api.getTrack(id);
