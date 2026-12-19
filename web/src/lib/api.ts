@@ -86,6 +86,26 @@ export interface FetchLyricsResponse {
 	lyrics_source?: string;
 	reason?: string;
 }
+export interface ServerPlaylist {
+	id: string;
+	name: string;
+	track_count: number;
+	created_at: number;
+	updated_at: number;
+}
+
+export interface ServerPlaylistDetail extends ServerPlaylist {
+	tracks: ServerTrack[];
+}
+
+export interface ListPlaylistsResponse {
+	playlists: ServerPlaylist[];
+}
+
+export interface AddTrackResponse {
+	added: boolean;
+	playlist: ServerPlaylistDetail;
+}
 
 export const api = {
 	me: () => request<UserResponse>('/api/v1/auth/me'),
@@ -113,6 +133,43 @@ export const api = {
 	fetchLyrics: (id: string) =>
 		request<FetchLyricsResponse>(`/api/v1/tracks/${encodeURIComponent(id)}/lyrics/fetch`, {
 			method: 'POST'
+		}),
+			listPlaylists: () => request<ListPlaylistsResponse>('/api/v1/playlists'),
+
+	createPlaylist: (name: string) =>
+		request<ServerPlaylist>('/api/v1/playlists', {
+			method: 'POST',
+			body: JSON.stringify({ name })
+		}),
+
+	getPlaylist: (id: string) =>
+		request<ServerPlaylistDetail>(`/api/v1/playlists/${encodeURIComponent(id)}`),
+
+	renamePlaylist: (id: string, name: string) =>
+		request<ServerPlaylistDetail>(`/api/v1/playlists/${encodeURIComponent(id)}`, {
+			method: 'PATCH',
+			body: JSON.stringify({ name })
+		}),
+
+	deletePlaylist: (id: string) =>
+		request<{ ok: boolean }>(`/api/v1/playlists/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
+	addPlaylistTrack: (id: string, trackId: string) =>
+		request<AddTrackResponse>(`/api/v1/playlists/${encodeURIComponent(id)}/tracks`, {
+			method: 'POST',
+			body: JSON.stringify({ track_id: trackId })
+		}),
+
+	removePlaylistTrack: (id: string, trackId: string) =>
+		request<ServerPlaylistDetail>(
+			`/api/v1/playlists/${encodeURIComponent(id)}/tracks/${encodeURIComponent(trackId)}`,
+			{ method: 'DELETE' }
+		),
+
+	reorderPlaylist: (id: string, trackIds: string[]) =>
+		request<ServerPlaylistDetail>(`/api/v1/playlists/${encodeURIComponent(id)}/order`, {
+			method: 'PUT',
+			body: JSON.stringify({ track_ids: trackIds })
 		}),
 };
 

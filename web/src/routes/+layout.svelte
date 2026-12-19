@@ -37,6 +37,7 @@
 				<a href="/" class="font-display text-xl leading-none text-ink">Lyrebird</a>
 				<nav class="flex items-center gap-4 text-sm">
 					<a href="/" class="text-ink-muted hover:text-ink">Library</a>
+					<a href="/playlists" class="text-ink-muted hover:text-ink">Playlists</a>
 					<a href="/settings" class="text-ink-muted hover:text-ink">Settings</a>
 				</nav>
 				<div class="ml-auto flex items-center gap-3 font-mono text-xs text-ink-muted">
