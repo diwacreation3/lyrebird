@@ -100,3 +100,57 @@ func TestMigratePlayDurationColumn(t *testing.T) {
 		t.Error("duration_ms column not found in play_history")
 	}
 }
+
+func TestMigrateResumePositions(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "test.db")
+	d, err := Open(path)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer d.Close()
+
+	if err := Migrate(d); err != nil {
+		t.Fatalf("Migrate: %v", err)
+	}
+
+	if _, err := d.Exec(`INSERT INTO users (id, username, password_hash, role, created_at)
+		VALUES ('u1','alice','h','user',1)`); err != nil {
+		t.Fatalf("seed user: %v", err)
+	}
+	if _, err := d.Exec(`INSERT INTO tracks (id, path, size, mtime, format, added_at, updated_at)
+		VALUES ('t1','/m/a.mp3',1,1,'mp3',1,1)`); err != nil {
+		t.Fatalf("seed track: %v", err)
+	}
+
+	// Insert + upsert
+	if _, err := d.Exec(`INSERT INTO resume_positions (user_id, track_id, position_ms, updated_at)
+		VALUES ('u1','t1',42000,1)`); err != nil {
+		t.Fatalf("insert: %v", err)
+	}
+	if _, err := d.Exec(`INSERT INTO resume_positions (user_id, track_id, position_ms, updated_at)
+		VALUES ('u1','t1',90000,2)
+		ON CONFLICT(user_id, track_id) DO UPDATE SET
+		position_ms = excluded.position_ms, updated_at = excluded.updated_at`); err != nil {
+		t.Fatalf("upsert: %v", err)
+	}
+
+	var pos int64
+	if err := d.QueryRow(`SELECT position_ms FROM resume_positions WHERE user_id='u1' AND track_id='t1'`).Scan(&pos); err != nil {
+		t.Fatal(err)
+	}
+	if pos != 90000 {
+		t.Errorf("position = %d, want 90000", pos)
+	}
+
+	// Cascade on track delete
+	if _, err := d.Exec(`DELETE FROM tracks WHERE id='t1'`); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := d.QueryRow(`SELECT COUNT(*) FROM resume_positions`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if n != 0 {
+		t.Errorf("resume_positions not cascaded: %d remain", n)
+	}
+}
