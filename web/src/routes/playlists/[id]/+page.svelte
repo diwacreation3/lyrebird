@@ -153,7 +153,7 @@
 			>
 		</div>
 	{:else if playlist}
-		<header class="mb-6 flex items-start gap-4">
+		<header class="mb-6 flex flex-col gap-3 sm:flex-row sm:items-start sm:gap-4">
 			<div class="min-w-0 flex-1">
 				{#if editingName}
 					<form
@@ -239,7 +239,7 @@
 				{#each playlist.tracks as t, i (t.id)}
 					{@const current = queue.current?.id === t.id}
 					<li class="flex items-center gap-3 px-3 py-2.5 {current ? 'bg-accent-subtle' : ''}">
-						<span class="w-6 shrink-0 text-right font-mono text-[11px] text-ink-muted">{i + 1}</span>
+						<span class="hidden w-6 shrink-0 text-right font-mono text-[11px] text-ink-muted sm:inline-block">{i + 1}</span>
 						<button
 							type="button"
 							class="flex min-w-0 flex-1 items-center gap-3 text-left"

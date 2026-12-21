@@ -122,7 +122,7 @@
 						class="flex min-w-0 flex-1 items-center gap-3 py-2.5 text-left"
 						onclick={() => play(i)}
 					>
-						<span class="w-6 shrink-0 text-right font-mono text-[11px] text-ink-muted">{i + 1}</span>
+						<span class="hidden w-6 shrink-0 text-right font-mono text-[11px] text-ink-muted sm:inline-block">{i + 1}</span>
 						<div class="size-10 shrink-0 overflow-hidden rounded-md">
 							<Cover src={coverUrl(t.cover_hash)} alt="" />
 						</div>

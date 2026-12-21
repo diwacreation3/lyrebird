@@ -36,17 +36,17 @@
 			class="relative z-10 mx-auto flex h-full min-h-0 w-full max-w-7xl flex-col px-4 py-4 xl:py-6"
 		>
 			<div
-				class="grid min-h-0 flex-1 grid-cols-1 items-center gap-5 lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[300px_minmax(0,1fr)_340px]"
+				class="grid min-h-0 flex-1 grid-cols-1 items-center gap-4 sm:gap-5 lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[300px_minmax(0,1fr)_340px]"
 			>
 				<!-- Turntable -->
 				<div class="order-1 flex min-h-0 flex-col items-center justify-center gap-4 xl:order-2">
 					<div
-						class="relative aspect-square w-full max-w-[min(400px,46vh)] overflow-hidden rounded-3xl shadow-2xl shadow-black/25"
+						class="relative aspect-square w-full max-w-[min(320px,40vh)] sm:max-w-[min(320px,40vh)] sm:max-w-[min(400px,46vh)] overflow-hidden rounded-3xl shadow-2xl shadow-black/25"
 					>
 						<Cover src={cur.coverUrl} alt="" />
 					</div>
 
-					<div class="w-full max-w-[min(400px,46vh)]">
+					<div class="w-full max-w-[min(320px,40vh)] sm:max-w-[min(320px,40vh)] sm:max-w-[min(400px,46vh)]">
 						<div class="flex items-center justify-center gap-2">
 							<Equalizer bars={5} class="shrink-0" />
 							<p class="font-mono text-[10px] uppercase tracking-[0.2em] text-ink-muted">
@@ -85,7 +85,7 @@
 					</div>
 
 					<div
-						class="flex min-h-0 flex-1 flex-col rounded-xl border border-line bg-surface/60 p-3 backdrop-blur-sm lg:max-h-[52vh]"
+						class="flex min-h-0 flex-1 flex-col rounded-xl border border-line bg-surface/60 p-3 backdrop-blur-sm max-h-[46vh] lg:max-h-[52vh]"
 					>
 						<div class="flex shrink-0 items-center justify-between gap-2">
 							{#if queue.source?.href}
