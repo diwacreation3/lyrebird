@@ -80,11 +80,71 @@ export interface SearchResponse {
 	tracks: ServerTrack[];
 	query: string;
 }
+
 export interface FetchLyricsResponse {
 	fetched: boolean;
 	lyrics?: string;
 	lyrics_source?: string;
 	reason?: string;
+}
+
+export interface ServerPlaylist {
+	id: string;
+	name: string;
+	track_count: number;
+	created_at: number;
+	updated_at: number;
+	contains_track?: boolean;
+}
+
+export interface ServerPlaylistDetail extends ServerPlaylist {
+	tracks: ServerTrack[];
+}
+
+export interface ListPlaylistsResponse {
+	playlists: ServerPlaylist[];
+}
+
+export interface AddTrackResponse {
+	added: boolean;
+	playlist: ServerPlaylistDetail;
+}
+
+export interface FavoritesResponse {
+	tracks: ServerTrack[];
+}
+
+export interface FavoriteToggleResponse {
+	favorited: boolean;
+}
+
+export interface HistoryPlay {
+	id: number;
+	played_at: number;
+	ms_played: number;
+	duration_ms: number;
+	track: ServerTrack;
+}
+
+export interface HistoryResponse {
+	plays: HistoryPlay[];
+	next_cursor?: number;
+}
+
+export interface ArtistCount {
+	artist: string;
+	play_count: number;
+	total_ms_played: number;
+}
+
+export interface TopArtistsResponse {
+	artists: ArtistCount[];
+}
+
+export interface ProgressResponse {
+	track_id: string;
+	position_ms: number;
+	updated_at: number;
 }
 
 export const api = {
@@ -110,10 +170,99 @@ export const api = {
 		const qs = new URLSearchParams({ q, limit: String(limit) });
 		return request<SearchResponse>(`/api/v1/search?${qs}`);
 	},
+
 	fetchLyrics: (id: string) =>
 		request<FetchLyricsResponse>(`/api/v1/tracks/${encodeURIComponent(id)}/lyrics/fetch`, {
 			method: 'POST'
 		}),
+
+	listPlaylists: (trackId?: string) => {
+		const qs = trackId ? `?track_id=${encodeURIComponent(trackId)}` : '';
+		return request<ListPlaylistsResponse>(`/api/v1/playlists${qs}`);
+	},
+
+	createPlaylist: (name: string) =>
+		request<ServerPlaylist>('/api/v1/playlists', {
+			method: 'POST',
+			body: JSON.stringify({ name })
+		}),
+
+	getPlaylist: (id: string) =>
+		request<ServerPlaylistDetail>(`/api/v1/playlists/${encodeURIComponent(id)}`),
+
+	renamePlaylist: (id: string, name: string) =>
+		request<ServerPlaylistDetail>(`/api/v1/playlists/${encodeURIComponent(id)}`, {
+			method: 'PATCH',
+			body: JSON.stringify({ name })
+		}),
+
+	deletePlaylist: (id: string) =>
+		request<{ ok: boolean }>(`/api/v1/playlists/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
+	addPlaylistTrack: (id: string, trackId: string) =>
+		request<AddTrackResponse>(`/api/v1/playlists/${encodeURIComponent(id)}/tracks`, {
+			method: 'POST',
+			body: JSON.stringify({ track_id: trackId })
+		}),
+
+	removePlaylistTrack: (id: string, trackId: string) =>
+		request<ServerPlaylistDetail>(
+			`/api/v1/playlists/${encodeURIComponent(id)}/tracks/${encodeURIComponent(trackId)}`,
+			{ method: 'DELETE' }
+		),
+
+	reorderPlaylist: (id: string, trackIds: string[]) =>
+		request<ServerPlaylistDetail>(`/api/v1/playlists/${encodeURIComponent(id)}/order`, {
+			method: 'PUT',
+			body: JSON.stringify({ track_ids: trackIds })
+		}),
+
+	listFavorites: () => request<FavoritesResponse>('/api/v1/favorites'),
+
+	addFavorite: (trackId: string) =>
+		request<FavoriteToggleResponse>(`/api/v1/favorites/${encodeURIComponent(trackId)}`, {
+			method: 'POST'
+		}),
+
+	removeFavorite: (trackId: string) =>
+		request<FavoriteToggleResponse>(`/api/v1/favorites/${encodeURIComponent(trackId)}`, {
+			method: 'DELETE'
+		}),
+
+	listHistory: (cursor?: number, limit = 50) => {
+		const qs = new URLSearchParams({ limit: String(limit) });
+		if (cursor) qs.set('cursor', String(cursor));
+		return request<HistoryResponse>(`/api/v1/history?${qs}`);
+	},
+
+	topArtists: (limit = 20) => {
+		const qs = new URLSearchParams({ limit: String(limit) });
+		return request<TopArtistsResponse>(`/api/v1/artists/top?${qs}`);
+	},
+
+	reportPlay: (trackId: string, msPlayed: number, durationMs: number) =>
+		request<{ ok: boolean; id: number }>('/api/v1/play', {
+			method: 'POST',
+			body: JSON.stringify({
+				track_id: trackId,
+				ms_played: Math.round(msPlayed),
+				duration_ms: Math.round(durationMs)
+			})
+		}),
+
+	getProgress: (trackId: string) =>
+		request<ProgressResponse>(`/api/v1/progress/${encodeURIComponent(trackId)}`),
+
+	putProgress: (trackId: string, positionMs: number) =>
+		request<{ ok: boolean }>(`/api/v1/progress/${encodeURIComponent(trackId)}`, {
+			method: 'PUT',
+			body: JSON.stringify({ position_ms: Math.round(positionMs) })
+		}),
+
+	deleteProgress: (trackId: string) =>
+		request<{ ok: boolean }>(`/api/v1/progress/${encodeURIComponent(trackId)}`, {
+			method: 'DELETE'
+		})
 };
 
 export function coverUrl(hash: string | undefined): string | undefined {

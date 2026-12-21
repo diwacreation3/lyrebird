@@ -35,6 +35,29 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/search", h.withAuth(h.search))
 	mux.HandleFunc("GET /api/v1/covers/{hash}", h.withAuth(h.getCover))
 	mux.HandleFunc("POST /api/v1/tracks/{id}/lyrics/fetch", h.withAuth(h.fetchLyrics))
+
+	mux.HandleFunc("GET /api/v1/playlists", h.withAuth(h.listPlaylists))
+	mux.HandleFunc("POST /api/v1/playlists", h.withAuth(h.createPlaylist))
+	mux.HandleFunc("GET /api/v1/playlists/{id}", h.withAuth(h.getPlaylist))
+	mux.HandleFunc("PATCH /api/v1/playlists/{id}", h.withAuth(h.renamePlaylist))
+	mux.HandleFunc("DELETE /api/v1/playlists/{id}", h.withAuth(h.deletePlaylist))
+	mux.HandleFunc("POST /api/v1/playlists/{id}/tracks", h.withAuth(h.addPlaylistTrack))
+	mux.HandleFunc("DELETE /api/v1/playlists/{id}/tracks/{track_id}", h.withAuth(h.removePlaylistTrack))
+	mux.HandleFunc("PUT /api/v1/playlists/{id}/order", h.withAuth(h.reorderPlaylist))
+
+	mux.HandleFunc("GET /api/v1/favorites", h.withAuth(h.listFavorites))
+	mux.HandleFunc("POST /api/v1/favorites/{track_id}", h.withAuth(h.addFavorite))
+	mux.HandleFunc("DELETE /api/v1/favorites/{track_id}", h.withAuth(h.removeFavorite))
+
+	mux.HandleFunc("POST /api/v1/play", h.withAuth(h.reportPlay))
+	mux.HandleFunc("GET /api/v1/history", h.withAuth(h.getHistory))
+	mux.HandleFunc("GET /api/v1/artists/top", h.withAuth(h.getTopArtists))
+
+	mux.HandleFunc("PUT /api/v1/progress/{track_id}", h.withAuth(h.putProgress))
+	mux.HandleFunc("GET /api/v1/progress/{track_id}", h.withAuth(h.getProgress))
+	mux.HandleFunc("DELETE /api/v1/progress/{track_id}", h.withAuth(h.deleteProgress))
+	mux.HandleFunc("GET /api/v1/progress", h.withAuth(h.listProgress))
+
 	mux.HandleFunc("GET /stream/{id}", h.withAuth(h.stream))
 
 	// Public: login is the entry point; logout is a no-op without a cookie.

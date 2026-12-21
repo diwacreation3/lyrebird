@@ -1,5 +1,6 @@
 // Audio controller: wraps an HTMLAudioElement, exposes reactive state,
-// and samples RMS energy from an AnalyserNode for the VJ layer later.
+// samples RMS energy from an AnalyserNode, and supports seeking to a
+// specific start position (resume) once metadata loads.
 
 class PlayerController {
 	// reactive
@@ -10,7 +11,7 @@ class PlayerController {
 	loading = $state(false);
 	error = $state<string | null>(null);
 	volume = $state(1);
-	energy = $state(0); // 0..1, smoothed RMS
+	energy = $state(0);
 	currentSrc = $state<string | null>(null);
 
 	// internal
@@ -20,7 +21,9 @@ class PlayerController {
 	#source: MediaElementAudioSourceNode | null = null;
 	#energyBuf: Float32Array<ArrayBuffer> | null = null;
 	#rafId: number | null = null;
-	#endedCb: (() => void) | null = null;
+	#endedListeners: Set<() => void> = new Set();
+	#beforeLoadListeners: Set<() => void> = new Set();
+	#pendingSeek: number | null = null;
 	#attached = false;
 
 	attach(): void {
@@ -32,6 +35,19 @@ class PlayerController {
 
 		audio.addEventListener('loadedmetadata', () => {
 			this.duration = Number.isFinite(audio.duration) ? audio.duration : 0;
+			if (this.#pendingSeek !== null) {
+				const t = this.#pendingSeek;
+				this.#pendingSeek = null;
+				const d = this.duration;
+				if (d === 0 || t < d - 2) {
+					try {
+						audio.currentTime = t;
+						this.position = t;
+					} catch {
+						/* not ready */
+					}
+				}
+			}
 		});
 		audio.addEventListener('durationchange', () => {
 			this.duration = Number.isFinite(audio.duration) ? audio.duration : 0;
@@ -68,7 +84,13 @@ class PlayerController {
 		audio.addEventListener('ended', () => {
 			this.playing = false;
 			this.#stopEnergy();
-			this.#endedCb?.();
+			for (const cb of this.#endedListeners) {
+				try {
+					cb();
+				} catch {
+					/* one bad listener shouldn't break others */
+				}
+			}
 		});
 		audio.addEventListener('error', () => {
 			this.loading = false;
@@ -82,10 +104,23 @@ class PlayerController {
 		this.#attached = true;
 	}
 
-	async load(src: string, autoplay = false): Promise<void> {
+	/**
+	 * Load a new source. If startAt > 0, seek there once metadata is known.
+	 * Fires onBeforeLoad callbacks synchronously BEFORE resetting position,
+	 * so progress reporters can flush the outgoing track's position.
+	 */
+	async load(src: string, autoplay = false, startAt = 0): Promise<void> {
 		this.attach();
 		const audio = this.#audio;
 		if (!audio) return;
+
+		for (const cb of this.#beforeLoadListeners) {
+			try {
+				cb();
+			} catch {
+				/* ignore */
+			}
+		}
 
 		this.error = null;
 		this.loading = true;
@@ -93,6 +128,7 @@ class PlayerController {
 		this.duration = 0;
 		this.buffered = 0;
 		this.currentSrc = src;
+		this.#pendingSeek = startAt > 0 ? startAt : null;
 		audio.src = src;
 
 		if (autoplay) await this.play();
@@ -160,8 +196,14 @@ class PlayerController {
 		if (this.#audio) this.#audio.volume = clamped;
 	}
 
-	onEnded(cb: (() => void) | null): void {
-		this.#endedCb = cb;
+	/** Registers an ended listener. Multiple listeners allowed. */
+	onEnded(cb: () => void): void {
+		this.#endedListeners.add(cb);
+	}
+
+	/** Registers a callback fired at the start of load(), before state resets. */
+	onBeforeLoad(cb: () => void): void {
+		this.#beforeLoadListeners.add(cb);
 	}
 
 	#createGraph(audio: HTMLAudioElement): void {
@@ -182,7 +224,7 @@ class PlayerController {
 		this.#energyBuf = new Float32Array(analyser.fftSize);
 	}
 
-		#startEnergy(): void {
+	#startEnergy(): void {
 		if (this.#rafId != null) return;
 		const tick = () => {
 			if (!this.playing) {
@@ -192,7 +234,6 @@ class PlayerController {
 			}
 			const audio = this.#audio;
 			if (audio) {
-				// timeupdate fires only ~4Hz; keep position frame-accurate for lyric sync.
 				const t = audio.currentTime;
 				if (t !== this.position) this.position = t;
 			}

@@ -2,6 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { queue } from '#lib/player/queue.svelte.js';
 	import { lyrics } from '#lib/player/lyrics.svelte.js';
+	import { favorites } from '#lib/favorites.svelte.js';
 	import AmbientBackdrop from '#lib/ui/parts/AmbientBackdrop.svelte';
 	import Cover from '#lib/ui/parts/Cover.svelte';
 	import Equalizer from '#lib/ui/parts/Equalizer.svelte';
@@ -10,6 +11,8 @@
 	import TrackMeta from '#lib/ui/parts/TrackMeta.svelte';
 	import Transport from '#lib/ui/parts/Transport.svelte';
 	import UpNext from '#lib/ui/parts/UpNext.svelte';
+	import FavoriteButton from '#lib/ui/parts/FavoriteButton.svelte';
+	import AddToPlaylistButton from '#lib/ui/parts/AddToPlaylistButton.svelte';
 
 	const cur = $derived(queue.current);
 	const curId = $derived(cur?.id ?? null);
@@ -17,6 +20,7 @@
 	$effect(() => {
 		if (curId) void lyrics.load(curId);
 		else lyrics.clear();
+		void favorites.ensureLoaded();
 	});
 </script>
 
@@ -32,17 +36,17 @@
 			class="relative z-10 mx-auto flex h-full min-h-0 w-full max-w-7xl flex-col px-4 py-4 xl:py-6"
 		>
 			<div
-				class="grid min-h-0 flex-1 grid-cols-1 items-center gap-5 lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[300px_minmax(0,1fr)_340px]"
+				class="grid min-h-0 flex-1 grid-cols-1 items-center gap-4 sm:gap-5 lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[300px_minmax(0,1fr)_340px]"
 			>
-				<!-- Turntable: cover, meta, progress, transport -->
+				<!-- Turntable -->
 				<div class="order-1 flex min-h-0 flex-col items-center justify-center gap-4 xl:order-2">
 					<div
-						class="relative aspect-square w-full max-w-[min(400px,46vh)] overflow-hidden rounded-3xl shadow-2xl shadow-black/25"
+						class="relative aspect-square w-full max-w-[min(320px,40vh)] sm:max-w-[min(320px,40vh)] sm:max-w-[min(400px,46vh)] overflow-hidden rounded-3xl shadow-2xl shadow-black/25"
 					>
 						<Cover src={cur.coverUrl} alt="" />
 					</div>
 
-					<div class="w-full max-w-[min(400px,46vh)]">
+					<div class="w-full max-w-[min(320px,40vh)] sm:max-w-[min(320px,40vh)] sm:max-w-[min(400px,46vh)]">
 						<div class="flex items-center justify-center gap-2">
 							<Equalizer bars={5} class="shrink-0" />
 							<p class="font-mono text-[10px] uppercase tracking-[0.2em] text-ink-muted">
@@ -58,17 +62,21 @@
 						<div class="mt-2 flex justify-center">
 							<Transport size="lg" showShuffle showRepeat />
 						</div>
+						<div class="mt-3 flex items-center justify-center gap-2">
+							<FavoriteButton trackId={cur.id} variant="pill" />
+							<AddToPlaylistButton trackId={cur.id} variant="text" direction="up" />
+						</div>
 					</div>
 				</div>
 
-				<!-- Lyrics column -->
+				<!-- Lyrics -->
 				<div
 					class="order-2 h-[46vh] min-h-0 lg:order-3 lg:col-span-2 lg:h-[50vh] xl:order-1 xl:col-span-1 xl:h-[58vh]"
 				>
 					<LyricsColumn />
 				</div>
 
-				<!-- Right column: up next + queue -->
+				<!-- Right column -->
 				<aside
 					class="order-3 flex min-h-0 flex-col gap-3 lg:order-2 lg:h-full xl:order-3 xl:justify-center"
 				>
@@ -77,11 +85,27 @@
 					</div>
 
 					<div
-						class="flex min-h-0 flex-1 flex-col rounded-xl border border-line bg-surface/60 p-3 backdrop-blur-sm lg:max-h-[52vh]"
+						class="flex min-h-0 flex-1 flex-col rounded-xl border border-line bg-surface/60 p-3 backdrop-blur-sm max-h-[46vh] lg:max-h-[52vh]"
 					>
-						<p class="shrink-0 font-mono text-[10px] uppercase tracking-[0.2em] text-ink-muted">
-							Queue · {queue.tracks.length}
-						</p>
+						<div class="flex shrink-0 items-center justify-between gap-2">
+							{#if queue.source?.href}
+								<a
+									href={queue.source.href}
+									class="truncate font-mono text-[10px] uppercase tracking-[0.2em] text-ink-muted hover:text-ink"
+									>{queue.source.label}</a
+								>
+							{:else if queue.source}
+								<p class="truncate font-mono text-[10px] uppercase tracking-[0.2em] text-ink-muted">
+									{queue.source.label}
+								</p>
+							{:else}
+								<p class="font-mono text-[10px] uppercase tracking-[0.2em] text-ink-muted">Queue</p>
+							{/if}
+							<span class="shrink-0 font-mono text-[10px] tabular-nums text-ink-muted/70">
+								{queue.tracks.length}
+							</span>
+						</div>
+
 						<ul class="mt-2 min-h-0 flex-1 divide-y divide-line overflow-y-auto pr-1">
 							{#each queue.tracks as t, i (t.id)}
 								{@const isCurrent = i === queue.index}

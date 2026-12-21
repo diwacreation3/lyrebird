@@ -1,14 +1,12 @@
 <script lang="ts">
-	import { onMount } from "svelte";
-	import {
-		api,
-		coverUrl,
-		toClientTrack,
-		type ServerTrack,
-	} from "#lib/api.js";
-	import { queue } from "#lib/player/queue.svelte.js";
-	import Cover from "#lib/ui/parts/Cover.svelte";
-	import Equalizer from "#lib/ui/parts/Equalizer.svelte";
+	import { onMount } from 'svelte';
+	import { api, coverUrl, toClientTrack, type ServerTrack, type ArtistCount } from '#lib/api.js';
+	import { queue } from '#lib/player/queue.svelte.js';
+	import { favorites } from '#lib/favorites.svelte.js';
+	import Cover from '#lib/ui/parts/Cover.svelte';
+	import Equalizer from '#lib/ui/parts/Equalizer.svelte';
+	import FavoriteButton from '#lib/ui/parts/FavoriteButton.svelte';
+	import AddToPlaylistButton from '#lib/ui/parts/AddToPlaylistButton.svelte';
 
 	let tracks = $state<ServerTrack[]>([]);
 	let cursor = $state<string | undefined>(undefined);
@@ -16,6 +14,8 @@
 	let loadingMore = $state(false);
 	let done = $state(false);
 	let error = $state<string | null>(null);
+
+	let topArtists = $state<ArtistCount[]>([]);
 
 	const PAGE = 100;
 
@@ -28,8 +28,7 @@
 			cursor = res.next_cursor;
 			done = !res.next_cursor;
 		} catch (err) {
-			error =
-				err instanceof Error ? err.message : "Failed to load library";
+			error = err instanceof Error ? err.message : 'Failed to load library';
 		} finally {
 			loading = false;
 		}
@@ -44,18 +43,32 @@
 			cursor = res.next_cursor;
 			done = !res.next_cursor;
 		} catch (err) {
-			error = err instanceof Error ? err.message : "Failed to load more";
+			error = err instanceof Error ? err.message : 'Failed to load more';
 		} finally {
 			loadingMore = false;
 		}
 	}
 
+	async function loadTopArtists() {
+		try {
+			const res = await api.topArtists(10);
+			topArtists = res.artists;
+		} catch {
+			/* non-critical */
+		}
+	}
+
 	async function play(idx: number) {
-		await queue.setQueue(tracks.map(toClientTrack), idx, true);
+		await queue.setQueue(tracks.map(toClientTrack), idx, true, {
+			label: 'Library',
+			href: '/'
+		});
 	}
 
 	onMount(() => {
 		void loadFirst();
+		void favorites.ensureLoaded();
+		void loadTopArtists();
 	});
 </script>
 
@@ -67,67 +80,70 @@
 	<header class="mb-6 flex items-end justify-between">
 		<div>
 			<h1 class="font-display text-heading text-ink">Library</h1>
-			<p class="mt-1 text-sm text-ink-muted">
-				{tracks.length} tracks loaded
-			</p>
+			<p class="mt-1 text-sm text-ink-muted">{tracks.length} tracks loaded</p>
 		</div>
 	</header>
 
+	{#if topArtists.length > 0}
+		<section class="mb-6 rounded-2xl border border-line bg-surface p-4">
+			<p class="font-mono text-[10px] uppercase tracking-[0.2em] text-ink-muted">Top artists</p>
+			<ul class="mt-3 flex flex-wrap gap-2">
+				{#each topArtists as a (a.artist)}
+					<li
+						class="rounded-full border border-line bg-surface-2 px-3 py-1 text-sm text-ink"
+					>
+						{a.artist}
+						<span class="ml-1 font-mono text-[10px] text-ink-muted">· {a.play_count}</span>
+					</li>
+				{/each}
+			</ul>
+		</section>
+	{/if}
+
 	{#if error}
-		<p
-			class="rounded-lg border border-line bg-surface-2 px-3 py-2 text-sm text-ink"
-			role="alert"
-		>
+		<p class="rounded-lg border border-line bg-surface-2 px-3 py-2 text-sm text-ink" role="alert">
 			{error}
 		</p>
 	{:else if loading}
 		<p class="text-sm text-ink-muted">Loading the shelf…</p>
 	{:else if tracks.length === 0}
-		<p class="text-sm text-ink-muted">
-			Nothing on the shelf. Import a record.
-		</p>
+		<p class="text-sm text-ink-muted">Nothing on the shelf. Import a record.</p>
 	{:else}
-		<ul
-			class="divide-y divide-line rounded-2xl border border-line bg-surface"
-		>
+		<ul class="divide-y divide-line rounded-2xl border border-line bg-surface">
 			{#each tracks as t, i (t.id)}
 				{@const current = queue.current?.id === t.id}
-				<li>
+				<li
+					class="flex items-center gap-1 pl-3 pr-2 transition-colors {current
+						? 'bg-accent-subtle'
+						: 'hover:bg-surface-2'}"
+				>
 					<button
 						type="button"
-						class="flex w-full items-center gap-3 px-3 py-2.5 text-left transition-colors {current
-							? 'bg-accent-subtle'
-							: 'hover:bg-surface-2'}"
+						class="flex min-w-0 flex-1 items-center gap-3 py-2.5 text-left"
 						onclick={() => play(i)}
 					>
-						<span
-							class="w-6 text-right font-mono text-[11px] text-ink-muted"
-						>
-							{i + 1}
-						</span>
-						<div
-							class="size-10 shrink-0 overflow-hidden rounded-md"
-						>
+						<span class="hidden w-6 shrink-0 text-right font-mono text-[11px] text-ink-muted sm:inline-block">{i + 1}</span>
+						<div class="size-10 shrink-0 overflow-hidden rounded-md">
 							<Cover src={coverUrl(t.cover_hash)} alt="" />
 						</div>
 						<div class="min-w-0 flex-1">
 							<p class="truncate text-sm font-medium text-ink">
-								{t.title?.trim() || t.path.split("/").pop()}
+								{t.title?.trim() || t.path.split('/').pop()}
 							</p>
 							<p class="truncate text-xs text-ink-muted">
-								{t.artist || "Unknown Artist"}{#if t.album}
-									· {t.album}{/if}
+								{t.artist || 'Unknown Artist'}{#if t.album} · {t.album}{/if}
 							</p>
 						</div>
-						{#if current}
-							<Equalizer bars={3} class="mr-2 shrink-0" />
-						{/if}
-						<span
-							class="hidden font-mono text-[10px] uppercase tracking-wider text-ink-muted sm:inline"
-						>
-							{t.format}
-						</span>
 					</button>
+					{#if current}
+						<Equalizer bars={3} class="mr-1 shrink-0" />
+					{/if}
+					<FavoriteButton trackId={t.id} />
+					<AddToPlaylistButton trackId={t.id} />
+					<span
+						class="hidden w-9 shrink-0 text-right font-mono text-[10px] uppercase tracking-wider text-ink-muted sm:inline"
+						>{t.format}</span
+					>
 				</li>
 			{/each}
 		</ul>
@@ -140,7 +156,7 @@
 					disabled={loadingMore}
 					onclick={() => void loadMore()}
 				>
-					{loadingMore ? "Loading…" : "Load more"}
+					{loadingMore ? 'Loading…' : 'Load more'}
 				</button>
 			</div>
 		{/if}
