@@ -210,3 +210,58 @@ func copyFile(src, dst string) error {
 	}
 	return out.Close()
 }
+
+func TestScanSkipsLockedMetadata(t *testing.T) {
+	tmp := t.TempDir()
+	work := filepath.Join(tmp, "music")
+	if err := copyDir(fixturesDir(t), work); err != nil {
+		t.Fatalf("copyDir: %v", err)
+	}
+
+	s, cleanup := setupScanner(t, work)
+	defer cleanup()
+
+	if _, err := s.Run(context.Background()); err != nil {
+		t.Fatalf("scan 1: %v", err)
+	}
+
+	// Admin edit: change title and lock.
+	if _, err := s.DB.Exec(
+		`UPDATE tracks SET title = 'Manual Edit', locked = 1 WHERE path = '01-mp3.mp3'`,
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	// Rescan — locked metadata must survive.
+	if _, err := s.Run(context.Background()); err != nil {
+		t.Fatalf("scan 2: %v", err)
+	}
+
+	var title string
+	if err := s.DB.QueryRow(
+		`SELECT title FROM tracks WHERE path = '01-mp3.mp3'`,
+	).Scan(&title); err != nil {
+		t.Fatal(err)
+	}
+	if title != "Manual Edit" {
+		t.Errorf("locked track title = %q, want 'Manual Edit'", title)
+	}
+
+	// Unlock → next scan restores disk tags.
+	if _, err := s.DB.Exec(
+		`UPDATE tracks SET locked = 0 WHERE path = '01-mp3.mp3'`,
+	); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Run(context.Background()); err != nil {
+		t.Fatalf("scan 3: %v", err)
+	}
+	if err := s.DB.QueryRow(
+		`SELECT title FROM tracks WHERE path = '01-mp3.mp3'`,
+	).Scan(&title); err != nil {
+		t.Fatal(err)
+	}
+	if title != "MP3 Fixture" {
+		t.Errorf("after unlock + rescan title = %q, want 'MP3 Fixture'", title)
+	}
+}
