@@ -141,6 +141,12 @@ export interface TopArtistsResponse {
 	artists: ArtistCount[];
 }
 
+export interface ProgressResponse {
+	track_id: string;
+	position_ms: number;
+	updated_at: number;
+}
+
 export const api = {
 	me: () => request<UserResponse>('/api/v1/auth/me'),
 
@@ -233,6 +239,7 @@ export const api = {
 		const qs = new URLSearchParams({ limit: String(limit) });
 		return request<TopArtistsResponse>(`/api/v1/artists/top?${qs}`);
 	},
+
 	reportPlay: (trackId: string, msPlayed: number, durationMs: number) =>
 		request<{ ok: boolean; id: number }>('/api/v1/play', {
 			method: 'POST',
@@ -241,8 +248,21 @@ export const api = {
 				ms_played: Math.round(msPlayed),
 				duration_ms: Math.round(durationMs)
 			})
-		})
+		}),
 
+	getProgress: (trackId: string) =>
+		request<ProgressResponse>(`/api/v1/progress/${encodeURIComponent(trackId)}`),
+
+	putProgress: (trackId: string, positionMs: number) =>
+		request<{ ok: boolean }>(`/api/v1/progress/${encodeURIComponent(trackId)}`, {
+			method: 'PUT',
+			body: JSON.stringify({ position_ms: Math.round(positionMs) })
+		}),
+
+	deleteProgress: (trackId: string) =>
+		request<{ ok: boolean }>(`/api/v1/progress/${encodeURIComponent(trackId)}`, {
+			method: 'DELETE'
+		})
 };
 
 export function coverUrl(hash: string | undefined): string | undefined {

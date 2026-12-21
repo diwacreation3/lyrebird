@@ -1,9 +1,13 @@
-import type { Track } from '../types.ts';
-import { player } from './player.svelte.ts';
-import { palette } from './palette.svelte.ts';
-import { setPlaybackState, updateMetadata, wireMediaSessionActions } from './media-session.ts';
+import type { Track } from '../types.js';
+import { api } from '../api.js';
+import { player } from './player.svelte.js';
+import { palette } from './palette.svelte.js';
+import { setPlaybackState, updateMetadata, wireMediaSessionActions } from './media-session.js';
+import { getDuration } from './duration.js';
 
 const STORAGE_KEY = 'lyrebird.queue.v1';
+const RESUME_MIN_MS = 15000;
+const RESUME_END_MARGIN_MS = 30000;
 
 export interface QueueSource {
 	label: string;
@@ -18,7 +22,6 @@ interface PersistedQueue {
 	source: QueueSource | null;
 }
 
-
 class QueueController {
 	tracks = $state<Track[]>([]);
 	index = $state(-1);
@@ -27,6 +30,7 @@ class QueueController {
 	source = $state<QueueSource | null>(null);
 
 	#initialized = false;
+	#playRequestId = 0;
 
 	get current(): Track | null {
 		if (this.index < 0 || this.index >= this.tracks.length) return null;
@@ -86,9 +90,34 @@ class QueueController {
 
 	async playIndex(i: number, autoplay = true): Promise<void> {
 		if (i < 0 || i >= this.tracks.length) return;
-		this.index = i;
 		const t = this.tracks[i];
-		await player.load(t.streamUrl, autoplay);
+
+		// Same track already loaded — don't reload, just resume playback.
+		if (i === this.index && player.currentSrc === t.streamUrl) {
+			if (autoplay && !player.playing) await player.play();
+			return;
+		}
+
+		const reqId = ++this.#playRequestId;
+
+		// Fetch saved position; resume if meaningful and not too close to end.
+		let startAt = 0;
+		try {
+			const prog = await api.getProgress(t.id);
+			if (prog.position_ms > RESUME_MIN_MS) {
+				const durSec = await getDuration(t.streamUrl);
+				if (durSec && prog.position_ms < durSec * 1000 - RESUME_END_MARGIN_MS) {
+					startAt = prog.position_ms / 1000;
+				}
+			}
+		} catch {
+			/* 404 → no saved position; other errors → just play from 0 */
+		}
+
+		if (reqId !== this.#playRequestId) return; // superseded by a newer click
+
+		this.index = i;
+		await player.load(t.streamUrl, autoplay, startAt);
 	}
 
 	async next(): Promise<void> {
@@ -210,8 +239,8 @@ class QueueController {
 			this.source = data.source ?? null;
 			const i = typeof data.index === 'number' ? data.index : 0;
 			this.index = Math.min(Math.max(0, i), this.tracks.length - 1);
-			const cur = this.current;
-			if (cur) void player.load(cur.streamUrl, false);
+			// Load via playIndex so resume position is applied (autoplay=false).
+			void this.playIndex(this.index, false);
 		} catch {
 			/* ignore */
 		}

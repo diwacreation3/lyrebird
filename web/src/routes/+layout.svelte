@@ -9,6 +9,7 @@
 	import { auth } from '#lib/auth.svelte.js';
 	import { queue } from '#lib/player/queue.svelte.js';
 	import { playReporter } from '#lib/player/play-reporter.svelte.js';
+	import { progressReporter } from '#lib/player/progress-reporter.svelte.js';
 	import MiniPlayer from '#lib/ui/MiniPlayer.svelte';
 	import type { LayoutProps } from './$types';
 
@@ -17,6 +18,7 @@
 	onMount(() => {
 		queue.init();
 		playReporter.init();
+		progressReporter.init();
 	});
 
 	const showShell = $derived(auth.current !== null && page.url.pathname !== '/login');
