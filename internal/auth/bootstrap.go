@@ -82,7 +82,7 @@ func BootstrapAdmin(ctx context.Context, db *sql.DB, username, fallbackHash stri
 		return false, fmt.Errorf("username %q already exists but is not an admin; set admin.username to a different value", username)
 	}
 
-	id := newUserID()
+	id := NewUserID()
 	if _, err := db.ExecContext(ctx, `
 		INSERT INTO users (id, username, password_hash, role, created_at)
 		VALUES (?, ?, ?, 'admin', strftime('%s','now'))
@@ -94,7 +94,7 @@ func BootstrapAdmin(ctx context.Context, db *sql.DB, username, fallbackHash stri
 	return true, nil
 }
 
-func newUserID() string {
+func NewUserID() string {
 	b := make([]byte, 8)
 	if _, err := rand.Read(b); err != nil {
 		panic(fmt.Sprintf("crypto/rand: %v", err))
