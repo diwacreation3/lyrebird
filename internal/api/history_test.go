@@ -96,11 +96,13 @@ func TestHistoryPagination(t *testing.T) {
 
 	var list listResponse
 	getJSONAuth(t, mux, cookie, "/api/v1/tracks?limit=100", &list)
-	tid := list.Tracks[0].ID
+	if len(list.Tracks) < 5 {
+		t.Fatalf("need 5 tracks, have %d", len(list.Tracks))
+	}
 
 	for i := 0; i < 5; i++ {
 		doJSON(t, mux, cookie, "POST", "/api/v1/play",
-			fmt.Sprintf(`{"track_id":"%s","ms_played":60000,"duration_ms":180000}`, tid))
+			fmt.Sprintf(`{"track_id":"%s","ms_played":60000,"duration_ms":180000}`, list.Tracks[i].ID))
 	}
 
 	rec := doJSON(t, mux, cookie, "GET", "/api/v1/history?limit=2", "")
@@ -247,5 +249,30 @@ func TestHistoryUnauthenticated(t *testing.T) {
 		if rec.Code != http.StatusUnauthorized {
 			t.Errorf("%s %s: status = %d, want 401", tc.method, tc.path, rec.Code)
 		}
+	}
+}
+func TestHistoryDedupe(t *testing.T) {
+	_, mux, cleanup := setupAPI(t)
+	defer cleanup()
+	cookie := loginAsAlice(t, mux)
+
+	var list listResponse
+	getJSONAuth(t, mux, cookie, "/api/v1/tracks?limit=100", &list)
+	tid := list.Tracks[0].ID
+
+	// Play the same track 3 times.
+	for i := 0; i < 3; i++ {
+		doJSON(t, mux, cookie, "POST", "/api/v1/play",
+			fmt.Sprintf(`{"track_id":"%s","ms_played":60000,"duration_ms":180000}`, tid))
+	}
+
+	rec := doJSON(t, mux, cookie, "GET", "/api/v1/history", "")
+	var hr historyResponse
+	json.Unmarshal(rec.Body.Bytes(), &hr)
+	if len(hr.Plays) != 1 {
+		t.Fatalf("plays = %d, want 1 (deduped)", len(hr.Plays))
+	}
+	if hr.Plays[0].Track.ID != tid {
+		t.Errorf("track = %q, want %q", hr.Plays[0].Track.ID, tid)
 	}
 }

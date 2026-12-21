@@ -115,11 +115,18 @@ func (h *Handler) getHistory(w http.ResponseWriter, r *http.Request) {
 	}
 	cursor := int64(parseIntDefault(r.URL.Query().Get("cursor"), 0))
 
+	// Each track appears once, at its most recent play (MAX(id) per track).
 	q := `SELECT ph.id, ph.played_at, ph.ms_played, ph.duration_ms, ` + trackCols + `
 		FROM play_history ph
 		JOIN tracks t ON t.id = ph.track_id
 		LEFT JOIN track_cover tc ON tc.track_id = t.id
-		WHERE ph.user_id = ? AND t.deleted_at IS NULL`
+		JOIN (
+			SELECT track_id, MAX(id) AS max_id
+			FROM play_history
+			WHERE user_id = ?
+			GROUP BY track_id
+		) latest ON latest.max_id = ph.id
+		WHERE t.deleted_at IS NULL`
 	args := []interface{}{sess.UserID}
 	if cursor > 0 {
 		q += ` AND ph.id < ?`
@@ -172,7 +179,6 @@ func (h *Handler) getHistory(w http.ResponseWriter, r *http.Request) {
 
 	writeJSON(w, http.StatusOK, historyResponse{Plays: out, NextCursor: nextCursor})
 }
-
 func (h *Handler) getTopArtists(w http.ResponseWriter, r *http.Request) {
 	sess := SessionFromContext(r.Context())
 	if sess == nil {
