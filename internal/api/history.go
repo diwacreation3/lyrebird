@@ -153,7 +153,7 @@ func (h *Handler) getHistory(w http.ResponseWriter, r *http.Request) {
 			&t.title, &t.artist, &t.album, &t.albumArtist,
 			&t.trackNo, &t.discNo, &t.year, &t.genre,
 			&t.size, &t.mtime, &t.addedAt, &t.updatedAt,
-			&t.coverHash, &t.coverSource, &t.hasLyrics,
+			&t.coverHash, &t.coverSource, &t.hasLyrics, &t.locked,
 		); err != nil {
 			slog.Error("getHistory scan", "err", err)
 			writeError(w, http.StatusInternalServerError, "scan failed")

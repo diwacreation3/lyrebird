@@ -64,6 +64,9 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/admin/users/{id}/password", h.requireAdmin(h.adminResetPassword))
 	mux.HandleFunc("DELETE /api/v1/admin/users/{id}", h.requireAdmin(h.adminDeleteUser))
 
+	mux.HandleFunc("PATCH /api/v1/tracks/{id}", h.requireAdmin(h.patchTrack))
+	mux.HandleFunc("POST /api/v1/tracks/{id}/unlock", h.requireAdmin(h.unlockTrack))
+
 	mux.HandleFunc("GET /stream/{id}", h.withAuth(h.stream))
 
 	// Public: login is the entry point; logout is a no-op without a cookie.
@@ -91,6 +94,7 @@ type apiTrack struct {
 	CoverHash   string `json:"cover_hash,omitempty"`
 	CoverSource string `json:"cover_source,omitempty"`
 	HasLyrics   bool   `json:"has_lyrics"`
+	Locked      bool   `json:"locked,omitempty"`
 }
 
 type apiTrackDetail struct {
@@ -117,7 +121,8 @@ const trackCols = `
 	t.id, t.path, t.format, t.title, t.artist, t.album, t.album_artist,
 	t.track_no, t.disc_no, t.year, t.genre, t.size, t.mtime, t.added_at, t.updated_at,
 	tc.cover_hash, tc.source,
-	EXISTS(SELECT 1 FROM track_lyrics tl WHERE tl.track_id = t.id)`
+	EXISTS(SELECT 1 FROM track_lyrics tl WHERE tl.track_id = t.id),
+	t.locked`
 
 const trackFrom = `
 	FROM tracks t
@@ -131,6 +136,7 @@ type scannedTrack struct {
 	size, mtime, addedAt, updatedAt   int64
 	coverHash, coverSource            sql.NullString
 	hasLyrics                         int
+	locked                            int
 }
 
 func scanTrackRow(s interface{ Scan(...interface{}) error }) (scannedTrack, error) {
@@ -138,7 +144,7 @@ func scanTrackRow(s interface{ Scan(...interface{}) error }) (scannedTrack, erro
 	err := s.Scan(
 		&t.id, &t.path, &t.format, &t.title, &t.artist, &t.album, &t.albumArtist,
 		&t.trackNo, &t.discNo, &t.year, &t.genre, &t.size, &t.mtime, &t.addedAt, &t.updatedAt,
-		&t.coverHash, &t.coverSource, &t.hasLyrics,
+		&t.coverHash, &t.coverSource, &t.hasLyrics, &t.locked,
 	)
 	return t, err
 }
@@ -163,6 +169,7 @@ func (t scannedTrack) toAPI() apiTrack {
 		CoverHash:   t.coverHash.String,
 		CoverSource: t.coverSource.String,
 		HasLyrics:   t.hasLyrics > 0,
+		Locked:      t.locked > 0,
 	}
 }
 
