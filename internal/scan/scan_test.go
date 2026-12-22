@@ -265,3 +265,48 @@ func TestScanSkipsLockedMetadata(t *testing.T) {
 		t.Errorf("after unlock + rescan title = %q, want 'MP3 Fixture'", title)
 	}
 }
+func TestScanSkipsManualCover(t *testing.T) {
+	tmp := t.TempDir()
+	work := filepath.Join(tmp, "music")
+	if err := copyDir(fixturesDir(t), work); err != nil {
+		t.Fatalf("copyDir: %v", err)
+	}
+
+	s, cleanup := setupScanner(t, work)
+	defer cleanup()
+
+	if _, err := s.Run(context.Background()); err != nil {
+		t.Fatalf("scan 1: %v", err)
+	}
+
+	// Find the folder-cover track's id.
+	var tid string
+	if err := s.DB.QueryRow(
+		`SELECT id FROM tracks WHERE path = 'album_with_folder_cover/07-folder-cover.mp3'`,
+	).Scan(&tid); err != nil {
+		t.Fatalf("find track: %v", err)
+	}
+
+	fakeHash := "0000000000000000000000000000000000000000000000000000000000000000"
+	if _, err := s.DB.Exec(
+		`UPDATE track_cover SET cover_hash = ?, source = 'manual' WHERE track_id = ?`,
+		fakeHash, tid,
+	); err != nil {
+		t.Fatalf("simulate manual cover: %v", err)
+	}
+
+	// Rescan — manual cover must survive.
+	if _, err := s.Run(context.Background()); err != nil {
+		t.Fatalf("scan 2: %v", err)
+	}
+
+	var afterHash, afterSource string
+	if err := s.DB.QueryRow(
+		`SELECT cover_hash, source FROM track_cover WHERE track_id = ?`, tid,
+	).Scan(&afterHash, &afterSource); err != nil {
+		t.Fatalf("read cover: %v", err)
+	}
+	if afterHash != fakeHash || afterSource != "manual" {
+		t.Errorf("manual cover overwritten: hash=%q source=%q", afterHash, afterSource)
+	}
+}

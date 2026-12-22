@@ -175,8 +175,8 @@ func (s *Scanner) indexBatch(ctx context.Context, paths []string, stats *Stats) 
 		INSERT INTO track_cover (track_id, cover_hash, source)
 		VALUES (?, ?, ?)
 		ON CONFLICT(track_id) DO UPDATE SET
-			cover_hash = excluded.cover_hash,
-			source = excluded.source
+			cover_hash = CASE WHEN track_cover.source = 'manual' THEN track_cover.cover_hash ELSE excluded.cover_hash END,
+			source = CASE WHEN track_cover.source = 'manual' THEN track_cover.source ELSE excluded.source END
 	`)
 	if err != nil {
 		return fmt.Errorf("prepare track_cover upsert: %w", err)
