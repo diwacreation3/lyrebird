@@ -289,6 +289,13 @@ func TestScanSkipsManualCover(t *testing.T) {
 
 	fakeHash := "0000000000000000000000000000000000000000000000000000000000000000"
 	if _, err := s.DB.Exec(
+		`INSERT OR IGNORE INTO covers (hash, mime, file_path, added_at)
+		 VALUES (?, 'image/png', ?, strftime('%s','now'))`,
+		fakeHash, filepath.Join(s.CoversDir, fakeHash),
+	); err != nil {
+		t.Fatalf("seed fake cover: %v", err)
+	}
+	if _, err := s.DB.Exec(
 		`UPDATE track_cover SET cover_hash = ?, source = 'manual' WHERE track_id = ?`,
 		fakeHash, tid,
 	); err != nil {

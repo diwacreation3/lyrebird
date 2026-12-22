@@ -67,6 +67,9 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PATCH /api/v1/tracks/{id}", h.requireAdmin(h.patchTrack))
 	mux.HandleFunc("POST /api/v1/tracks/{id}/unlock", h.requireAdmin(h.unlockTrack))
 
+	mux.HandleFunc("POST /api/v1/tracks/{id}/cover", h.requireAdmin(h.uploadTrackCover))
+	mux.HandleFunc("DELETE /api/v1/tracks/{id}/cover", h.requireAdmin(h.revertTrackCover))
+
 	mux.HandleFunc("GET /stream/{id}", h.withAuth(h.stream))
 
 	// Public: login is the entry point; logout is a no-op without a cookie.
