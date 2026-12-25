@@ -35,6 +35,26 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 	return (await res.json()) as T;
 }
 
+async function requestMultipart<T>(path: string, formData: FormData): Promise<T> {
+	const res = await fetch(path, {
+		method: 'POST',
+		credentials: 'same-origin',
+		headers: { Accept: 'application/json' },
+		body: formData
+	});
+	if (!res.ok) {
+		let message = res.statusText || `HTTP ${res.status}`;
+		try {
+			const body = (await res.json()) as { error?: string };
+			if (body?.error) message = body.error;
+		} catch {
+			/* not json */
+		}
+		throw new ApiError(res.status, message);
+	}
+	return (await res.json()) as T;
+}
+
 export interface ServerTrack {
 	id: string;
 	path: string;
@@ -54,6 +74,8 @@ export interface ServerTrack {
 	cover_hash?: string;
 	cover_source?: string;
 	has_lyrics: boolean;
+	locked?: boolean;
+	content_hash?: string;
 }
 
 export interface TrackDetail extends ServerTrack {
@@ -140,6 +162,7 @@ export interface ArtistCount {
 export interface TopArtistsResponse {
 	artists: ArtistCount[];
 }
+
 export interface ProgressResponse {
 	track_id: string;
 	position_ms: number;
@@ -155,6 +178,38 @@ export interface AdminUser {
 
 export interface AdminListUsersResponse {
 	users: AdminUser[];
+}
+
+export interface UploadTrackResponse {
+	path: string;
+	filename: string;
+	size: number;
+	scan_triggered: boolean;
+}
+
+export interface ScanTriggerResponse {
+	triggered: boolean;
+}
+
+export interface DuplicateGroup {
+	content_hash: string;
+	size: number;
+	tracks: ServerTrack[];
+}
+
+export interface DuplicatesResponse {
+	groups: DuplicateGroup[];
+}
+
+export interface PatchTrackFields {
+	title?: string;
+	artist?: string;
+	album?: string;
+	album_artist?: string;
+	track_no?: number;
+	disc_no?: number;
+	year?: number;
+	genre?: string;
 }
 
 export const api = {
@@ -269,7 +324,7 @@ export const api = {
 			body: JSON.stringify({ position_ms: Math.round(positionMs) })
 		}),
 
-		deleteProgress: (trackId: string) =>
+	deleteProgress: (trackId: string) =>
 		request<{ ok: boolean }>(`/api/v1/progress/${encodeURIComponent(trackId)}`, {
 			method: 'DELETE'
 		}),
@@ -282,7 +337,6 @@ export const api = {
 			body: JSON.stringify({ username, password, role })
 		}),
 
-
 	adminResetPassword: (id: string, password: string) =>
 		request<{ ok: boolean }>(`/api/v1/admin/users/${encodeURIComponent(id)}/password`, {
 			method: 'POST',
@@ -292,7 +346,44 @@ export const api = {
 	adminDeleteUser: (id: string) =>
 		request<{ ok: boolean }>(`/api/v1/admin/users/${encodeURIComponent(id)}`, {
 			method: 'DELETE'
-		})
+		}),
+
+	patchTrack: (id: string, fields: PatchTrackFields) =>
+		request<ServerTrack>(`/api/v1/tracks/${encodeURIComponent(id)}`, {
+			method: 'PATCH',
+			body: JSON.stringify(fields)
+		}),
+
+	unlockTrack: (id: string) =>
+		request<ServerTrack>(`/api/v1/tracks/${encodeURIComponent(id)}/unlock`, { method: 'POST' }),
+
+	uploadTrackCover: (id: string, file: File) => {
+		const fd = new FormData();
+		fd.append('file', file);
+		return requestMultipart<ServerTrack>(
+			`/api/v1/tracks/${encodeURIComponent(id)}/cover`,
+			fd
+		);
+	},
+
+	revertTrackCover: (id: string) =>
+		request<ServerTrack>(`/api/v1/tracks/${encodeURIComponent(id)}/cover`, { method: 'DELETE' }),
+
+	uploadLibraryTrack: (file: File) => {
+		const fd = new FormData();
+		fd.append('file', file);
+		return requestMultipart<UploadTrackResponse>('/api/v1/library/upload', fd);
+	},
+
+	triggerScan: () => request<ScanTriggerResponse>('/api/v1/library/scan', { method: 'POST' }),
+
+	adminListDuplicates: () => request<DuplicatesResponse>('/api/v1/admin/duplicates'),
+
+	adminDeleteDuplicate: (trackId: string) =>
+		request<{ ok: boolean; trashed_path?: string }>(
+			`/api/v1/admin/duplicates/${encodeURIComponent(trackId)}`,
+			{ method: 'DELETE' }
+		)
 };
 
 export function coverUrl(hash: string | undefined): string | undefined {
