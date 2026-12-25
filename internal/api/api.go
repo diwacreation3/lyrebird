@@ -80,6 +80,7 @@ func (h *Handler) Register(mux *http.ServeMux) {
 
 	mux.HandleFunc("GET /api/v1/admin/duplicates", h.requireAdmin(h.adminListDuplicates))
 	mux.HandleFunc("DELETE /api/v1/admin/duplicates/{track_id}", h.requireAdmin(h.adminDeleteDuplicate))
+	mux.HandleFunc("GET /api/v1/sync/changes", h.withAuth(h.syncChanges))
 
 	mux.HandleFunc("GET /stream/{id}", h.withAuth(h.stream))
 
