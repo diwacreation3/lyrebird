@@ -25,6 +25,7 @@ import (
 type Handler struct {
 	DB        *sql.DB
 	CoversDir string
+	TrashDir  string
 	MusicRoot string
 	Sessions  *auth.Manager
 	Enrich    *enrich.Client
@@ -78,6 +79,9 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/library/scan", h.requireAdmin(h.triggerScan))
 	mux.HandleFunc("POST /api/v1/library/upload", h.requireAdmin(h.uploadLibraryTrack))
 
+	mux.HandleFunc("GET /api/v1/admin/duplicates", h.requireAdmin(h.adminListDuplicates))
+	mux.HandleFunc("DELETE /api/v1/admin/duplicates/{track_id}", h.requireAdmin(h.adminDeleteDuplicate))
+
 	mux.HandleFunc("GET /stream/{id}", h.withAuth(h.stream))
 
 	// Public: login is the entry point; logout is a no-op without a cookie.
@@ -106,6 +110,7 @@ type apiTrack struct {
 	CoverSource string `json:"cover_source,omitempty"`
 	HasLyrics   bool   `json:"has_lyrics"`
 	Locked      bool   `json:"locked,omitempty"`
+	ContentHash string `json:"content_hash,omitempty"`
 }
 
 type apiTrackDetail struct {
@@ -133,7 +138,8 @@ const trackCols = `
 	t.track_no, t.disc_no, t.year, t.genre, t.size, t.mtime, t.added_at, t.updated_at,
 	tc.cover_hash, tc.source,
 	EXISTS(SELECT 1 FROM track_lyrics tl WHERE tl.track_id = t.id),
-	t.locked`
+	t.locked,
+	COALESCE(t.content_hash, '')`
 
 const trackFrom = `
 	FROM tracks t
@@ -148,6 +154,7 @@ type scannedTrack struct {
 	coverHash, coverSource            sql.NullString
 	hasLyrics                         int
 	locked                            int
+	contentHash                       string
 }
 
 func scanTrackRow(s interface{ Scan(...interface{}) error }) (scannedTrack, error) {
@@ -155,7 +162,7 @@ func scanTrackRow(s interface{ Scan(...interface{}) error }) (scannedTrack, erro
 	err := s.Scan(
 		&t.id, &t.path, &t.format, &t.title, &t.artist, &t.album, &t.albumArtist,
 		&t.trackNo, &t.discNo, &t.year, &t.genre, &t.size, &t.mtime, &t.addedAt, &t.updatedAt,
-		&t.coverHash, &t.coverSource, &t.hasLyrics, &t.locked,
+		&t.coverHash, &t.coverSource, &t.hasLyrics, &t.locked, &t.contentHash,
 	)
 	return t, err
 }
@@ -181,6 +188,7 @@ func (t scannedTrack) toAPI() apiTrack {
 		CoverSource: t.coverSource.String,
 		HasLyrics:   t.hasLyrics > 0,
 		Locked:      t.locked > 0,
+		ContentHash: t.contentHash,
 	}
 }
 

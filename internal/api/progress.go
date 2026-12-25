@@ -189,7 +189,7 @@ func (h *Handler) listProgress(w http.ResponseWriter, r *http.Request) {
 			&t.trackNo, &t.discNo, &t.year, &t.genre,
 			&t.size, &t.mtime, &t.addedAt, &t.updatedAt,
 			&t.coverHash, &t.coverSource, &t.hasLyrics,
-			&t.locked,
+			&t.locked, &t.contentHash,
 		); err != nil {
 			slog.Error("listProgress scan", "err", err)
 			writeError(w, http.StatusInternalServerError, "scan failed")

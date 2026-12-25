@@ -64,6 +64,7 @@ func setupAPI(t *testing.T) (*Handler, *http.ServeMux, func()) {
 	h := &Handler{
 		DB:        database,
 		CoversDir: coversDir,
+		TrashDir:  filepath.Join(tmp, "trash"),
 		MusicRoot: fixtures,
 		Sessions:  sessions,
 		Scanner:   s,
