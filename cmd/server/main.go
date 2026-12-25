@@ -140,6 +140,7 @@ func run() int {
 		MusicRoot: cfg.Library.MusicRoot,
 		Sessions:  sessions,
 		Enrich:    enrichClient,
+		Scanner:   scanner,
 	}
 	apiHandler.Register(mux)
 	staticFS, err := fs.Sub(web.BuildFS, "build")

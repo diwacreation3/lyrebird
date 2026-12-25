@@ -14,9 +14,11 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/diwacreation3/lyrebird/internal/auth"
 	"github.com/diwacreation3/lyrebird/internal/enrich"
+	"github.com/diwacreation3/lyrebird/internal/scan"
 )
 
 // Handler serves the /api/v1/* endpoints.
@@ -26,6 +28,9 @@ type Handler struct {
 	MusicRoot string
 	Sessions  *auth.Manager
 	Enrich    *enrich.Client
+	Scanner   *scan.Scanner
+
+	scanMu sync.Mutex
 }
 
 // Register attaches all API routes to the given mux.
@@ -69,6 +74,9 @@ func (h *Handler) Register(mux *http.ServeMux) {
 
 	mux.HandleFunc("POST /api/v1/tracks/{id}/cover", h.requireAdmin(h.uploadTrackCover))
 	mux.HandleFunc("DELETE /api/v1/tracks/{id}/cover", h.requireAdmin(h.revertTrackCover))
+
+	mux.HandleFunc("POST /api/v1/library/scan", h.requireAdmin(h.triggerScan))
+	mux.HandleFunc("POST /api/v1/library/upload", h.requireAdmin(h.uploadLibraryTrack))
 
 	mux.HandleFunc("GET /stream/{id}", h.withAuth(h.stream))
 

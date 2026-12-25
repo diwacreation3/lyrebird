@@ -66,6 +66,7 @@ func setupAPI(t *testing.T) (*Handler, *http.ServeMux, func()) {
 		CoversDir: coversDir,
 		MusicRoot: fixtures,
 		Sessions:  sessions,
+		Scanner:   s,
 	}
 	mux := http.NewServeMux()
 	h.Register(mux)
