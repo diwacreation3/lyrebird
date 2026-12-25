@@ -102,8 +102,9 @@ func TestAdminCreateUserValidation(t *testing.T) {
 		want int
 	}{
 		{`{"username":"","password":"password1"}`, http.StatusBadRequest},
-		{`{"username":"x","password":"short"}`, http.StatusBadRequest}, // < 8
+		{`{"username":"x","password":"short"}`, http.StatusBadRequest},
 		{`{"username":"x","password":"password1","role":"superuser"}`, http.StatusBadRequest},
+		{`{"username":"x","password":"password1","role":"admin"}`, http.StatusBadRequest},
 		{`not json`, http.StatusBadRequest},
 	}
 	for _, tc := range cases {
@@ -119,7 +120,6 @@ func TestAdminCreateUserDuplicate(t *testing.T) {
 	defer cleanup()
 	alice := loginAsAlice(t, mux)
 
-	// alice already exists from setupAPI; username is COLLATE NOCASE so ALICE collides
 	rec := doJSON(t, mux, alice, "POST", "/api/v1/admin/users",
 		`{"username":"ALICE","password":"password123"}`)
 	if rec.Code != http.StatusConflict {
@@ -127,39 +127,44 @@ func TestAdminCreateUserDuplicate(t *testing.T) {
 	}
 }
 
-func TestAdminUpdateRole(t *testing.T) {
+func TestAdminCreateUserForcesRoleUser(t *testing.T) {
 	h, mux, cleanup := setupAPI(t)
 	defer cleanup()
 	alice := loginAsAlice(t, mux)
-	seedBob(t, h)
 
-	// Promote bob
-	rec := doJSON(t, mux, alice, "PATCH", "/api/v1/admin/users/u2", `{"role":"admin"}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("promote status = %d, body = %s", rec.Code, rec.Body.String())
+	// Creating without role works, forces 'user'
+	rec := doJSON(t, mux, alice, "POST", "/api/v1/admin/users",
+		`{"username":"dave","password":"davepw12345"}`)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
 	}
 	var u adminUserSummary
 	json.Unmarshal(rec.Body.Bytes(), &u)
-	if u.Role != "admin" {
-		t.Errorf("role = %q, want admin", u.Role)
+	if u.Role != "user" {
+		t.Errorf("role = %q, want user (single-admin policy)", u.Role)
 	}
 
-	// Demote bob back (safe: alice still admin)
-	rec = doJSON(t, mux, alice, "PATCH", "/api/v1/admin/users/u2", `{"role":"user"}`)
-	if rec.Code != http.StatusOK {
-		t.Errorf("demote status = %d", rec.Code)
+	// Explicit role=user is accepted (harmless)
+	rec = doJSON(t, mux, alice, "POST", "/api/v1/admin/users",
+		`{"username":"eve","password":"evepw123456","role":"user"}`)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("explicit role=user status = %d", rec.Code)
 	}
-}
 
-func TestAdminCannotDemoteLastAdmin(t *testing.T) {
-	_, mux, cleanup := setupAPI(t)
-	defer cleanup()
-	alice := loginAsAlice(t, mux)
+	// Explicit role=admin is rejected
+	rec = doJSON(t, mux, alice, "POST", "/api/v1/admin/users",
+		`{"username":"frank","password":"frankpw1234","role":"admin"}`)
+	if rec.Code != http.StatusBadRequest {
+		t.Errorf("role=admin status = %d, want 400", rec.Code)
+	}
 
-	// alice is the only admin — demoting her must fail
-	rec := doJSON(t, mux, alice, "PATCH", "/api/v1/admin/users/u1", `{"role":"user"}`)
-	if rec.Code != http.StatusConflict {
-		t.Errorf("status = %d, want 409", rec.Code)
+	// frank must not exist
+	var exists int
+	if err := h.DB.QueryRow(`SELECT COUNT(*) FROM users WHERE username = 'frank'`).Scan(&exists); err != nil {
+		t.Fatal(err)
+	}
+	if exists != 0 {
+		t.Errorf("frank row created despite rejected request")
 	}
 }
 
@@ -170,26 +175,22 @@ func TestAdminResetPassword(t *testing.T) {
 	seedBob(t, h)
 	bob := loginAsBob(t, mux)
 
-	// Reset bob's password
 	rec := doJSON(t, mux, alice, "POST", "/api/v1/admin/users/u2/password",
 		`{"password":"newbobpw123"}`)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
 	}
 
-	// Bob's old session was invalidated
 	rec = doJSON(t, mux, bob, "GET", "/api/v1/auth/me", "")
 	if rec.Code != http.StatusUnauthorized {
 		t.Errorf("bob /me after reset status = %d, want 401", rec.Code)
 	}
 
-	// Old password no longer works
 	rec = postJSON(t, mux, "/api/v1/auth/login", `{"username":"bob","password":"bobpw"}`)
 	if rec.Code != http.StatusUnauthorized {
 		t.Errorf("old pw status = %d, want 401", rec.Code)
 	}
 
-	// New password works
 	rec = postJSON(t, mux, "/api/v1/auth/login",
 		`{"username":"bob","password":"newbobpw123"}`)
 	if rec.Code != http.StatusOK {
@@ -217,19 +218,16 @@ func TestAdminDeleteUser(t *testing.T) {
 	seedBob(t, h)
 	bob := loginAsBob(t, mux)
 
-	// Alice deletes bob
 	rec := doJSON(t, mux, alice, "DELETE", "/api/v1/admin/users/u2", "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
 	}
 
-	// Bob's session invalidated (FK cascade on sessions)
 	rec = doJSON(t, mux, bob, "GET", "/api/v1/auth/me", "")
 	if rec.Code != http.StatusUnauthorized {
 		t.Errorf("bob /me after delete status = %d, want 401", rec.Code)
 	}
 
-	// Bob's login now fails
 	rec = postJSON(t, mux, "/api/v1/auth/login", `{"username":"bob","password":"bobpw"}`)
 	if rec.Code != http.StatusUnauthorized {
 		t.Errorf("bob login after delete status = %d, want 401", rec.Code)
@@ -258,6 +256,43 @@ func TestAdminDeleteUnknownUser(t *testing.T) {
 	}
 }
 
+func TestAdminCannotDeleteAnyAdmin(t *testing.T) {
+	h, mux, cleanup := setupAPI(t)
+	defer cleanup()
+	alice := loginAsAlice(t, mux)
+
+	// Force-insert a second admin via DB (bypassing API policy) to prove
+	// the endpoint refuses to delete admins in any scenario.
+	hash, err := auth.HashPassword("admin2pw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.DB.Exec(
+		`INSERT INTO users (id, username, password_hash, role, created_at)
+		 VALUES ('u_admin2','admin2',?,'admin',strftime('%s','now'))`,
+		hash,
+	); err != nil {
+		t.Fatalf("seed admin2: %v", err)
+	}
+
+	rec := doJSON(t, mux, alice, "DELETE", "/api/v1/admin/users/u_admin2", "")
+	if rec.Code != http.StatusConflict {
+		t.Errorf("delete admin2 status = %d, want 409", rec.Code)
+	}
+}
+
+func TestAdminUpdateRoleRouteGone(t *testing.T) {
+	_, mux, cleanup := setupAPI(t)
+	defer cleanup()
+	alice := loginAsAlice(t, mux)
+
+	// PATCH route no longer exists → 405 (path matches DELETE handler, wrong method) or 404
+	rec := doJSON(t, mux, alice, "PATCH", "/api/v1/admin/users/u1", `{"role":"user"}`)
+	if rec.Code != http.StatusMethodNotAllowed && rec.Code != http.StatusNotFound {
+		t.Errorf("PATCH role status = %d, want 405 or 404 (route removed)", rec.Code)
+	}
+}
+
 func TestAdminRoutesRequireAdmin(t *testing.T) {
 	h, mux, cleanup := setupAPI(t)
 	defer cleanup()
@@ -267,7 +302,6 @@ func TestAdminRoutesRequireAdmin(t *testing.T) {
 	cases := []struct{ method, path, body string }{
 		{"GET", "/api/v1/admin/users", ""},
 		{"POST", "/api/v1/admin/users", `{"username":"x","password":"password1"}`},
-		{"PATCH", "/api/v1/admin/users/u1", `{"role":"user"}`},
 		{"POST", "/api/v1/admin/users/u1/password", `{"password":"password1"}`},
 		{"DELETE", "/api/v1/admin/users/u1", ""},
 	}
@@ -286,7 +320,6 @@ func TestAdminRoutesUnauthenticated(t *testing.T) {
 	cases := []struct{ method, path, body string }{
 		{"GET", "/api/v1/admin/users", ""},
 		{"POST", "/api/v1/admin/users", `{"username":"x","password":"password1"}`},
-		{"PATCH", "/api/v1/admin/users/u1", `{"role":"user"}`},
 		{"POST", "/api/v1/admin/users/u1/password", `{"password":"password1"}`},
 		{"DELETE", "/api/v1/admin/users/u1", ""},
 	}

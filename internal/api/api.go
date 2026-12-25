@@ -66,7 +66,6 @@ func (h *Handler) Register(mux *http.ServeMux) {
 
 	mux.HandleFunc("GET /api/v1/admin/users", h.requireAdmin(h.adminListUsers))
 	mux.HandleFunc("POST /api/v1/admin/users", h.requireAdmin(h.adminCreateUser))
-	mux.HandleFunc("PATCH /api/v1/admin/users/{id}", h.requireAdmin(h.adminUpdateRole))
 	mux.HandleFunc("POST /api/v1/admin/users/{id}/password", h.requireAdmin(h.adminResetPassword))
 	mux.HandleFunc("DELETE /api/v1/admin/users/{id}", h.requireAdmin(h.adminDeleteUser))
 

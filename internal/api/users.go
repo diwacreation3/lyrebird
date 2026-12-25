@@ -31,10 +31,6 @@ type adminCreateUserRequest struct {
 	Role     string `json:"role"`
 }
 
-type adminUpdateRoleRequest struct {
-	Role string `json:"role"`
-}
-
 type adminResetPasswordRequest struct {
 	Password string `json:"password"`
 }
@@ -94,12 +90,12 @@ func (h *Handler) adminCreateUser(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, fmt.Sprintf("password must be at least %d characters", minPasswordLen))
 		return
 	}
-	role := strings.TrimSpace(req.Role)
-	if role == "" {
-		role = "user"
-	}
-	if role != "admin" && role != "user" {
-		writeError(w, http.StatusBadRequest, "role must be admin or user")
+
+	// Single-admin policy: only the bootstrap admin exists. New accounts are
+	// always role=user (consumers). Reject explicit admin attempts so the
+	// caller gets a clear error rather than silently-dropped intent.
+	if req.Role != "" && req.Role != "user" {
+		writeError(w, http.StatusBadRequest, "new accounts must be role=user (only one admin exists)")
 		return
 	}
 
@@ -126,8 +122,8 @@ func (h *Handler) adminCreateUser(w http.ResponseWriter, r *http.Request) {
 	id := auth.NewUserID()
 	_, err = h.DB.ExecContext(r.Context(), `
 		INSERT INTO users (id, username, password_hash, role, created_at)
-		VALUES (?, ?, ?, ?, strftime('%s','now'))
-	`, id, username, hash, role)
+		VALUES (?, ?, ?, 'user', strftime('%s','now'))
+	`, id, username, hash)
 	if err != nil {
 		slog.Error("adminCreateUser insert", "err", err)
 		writeError(w, http.StatusInternalServerError, "insert failed")
@@ -143,73 +139,6 @@ func (h *Handler) adminCreateUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusCreated, u)
-}
-
-func (h *Handler) adminUpdateRole(w http.ResponseWriter, r *http.Request) {
-	id := r.PathValue("id")
-	if id == "" {
-		writeError(w, http.StatusBadRequest, "missing id")
-		return
-	}
-
-	r.Body = http.MaxBytesReader(w, r.Body, 4096)
-	var req adminUpdateRoleRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid json")
-		return
-	}
-	role := strings.TrimSpace(req.Role)
-	if role != "admin" && role != "user" {
-		writeError(w, http.StatusBadRequest, "role must be admin or user")
-		return
-	}
-
-	var existingRole string
-	err := h.DB.QueryRowContext(r.Context(),
-		`SELECT role FROM users WHERE id = ?`, id).Scan(&existingRole)
-	if errors.Is(err, sql.ErrNoRows) {
-		writeError(w, http.StatusNotFound, "user not found")
-		return
-	}
-	if err != nil {
-		slog.Error("adminUpdateRole lookup", "err", err)
-		writeError(w, http.StatusInternalServerError, "lookup failed")
-		return
-	}
-
-	if existingRole == "admin" && role == "user" {
-		var adminCount int
-		if err := h.DB.QueryRowContext(r.Context(),
-			`SELECT COUNT(*) FROM users WHERE role = 'admin'`).Scan(&adminCount); err != nil {
-			slog.Error("adminUpdateRole count", "err", err)
-			writeError(w, http.StatusInternalServerError, "count failed")
-			return
-		}
-		if adminCount <= 1 {
-			writeError(w, http.StatusConflict, "cannot demote the last admin")
-			return
-		}
-	}
-
-	if existingRole != role {
-		if _, err := h.DB.ExecContext(r.Context(),
-			`UPDATE users SET role = ? WHERE id = ?`, role, id,
-		); err != nil {
-			slog.Error("adminUpdateRole update", "err", err)
-			writeError(w, http.StatusInternalServerError, "update failed")
-			return
-		}
-	}
-
-	var u adminUserSummary
-	if err := h.DB.QueryRowContext(r.Context(),
-		`SELECT id, username, role, created_at FROM users WHERE id = ?`, id,
-	).Scan(&u.ID, &u.Username, &u.Role, &u.CreatedAt); err != nil {
-		slog.Error("adminUpdateRole reload", "err", err)
-		writeError(w, http.StatusInternalServerError, "reload failed")
-		return
-	}
-	writeJSON(w, http.StatusOK, u)
 }
 
 func (h *Handler) adminResetPassword(w http.ResponseWriter, r *http.Request) {
@@ -286,18 +215,10 @@ func (h *Handler) adminDeleteUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Single-admin policy: no admin can be deleted, not just the last one.
 	if role == "admin" {
-		var adminCount int
-		if err := h.DB.QueryRowContext(r.Context(),
-			`SELECT COUNT(*) FROM users WHERE role = 'admin'`).Scan(&adminCount); err != nil {
-			slog.Error("adminDeleteUser count", "err", err)
-			writeError(w, http.StatusInternalServerError, "count failed")
-			return
-		}
-		if adminCount <= 1 {
-			writeError(w, http.StatusConflict, "cannot delete the last admin")
-			return
-		}
+		writeError(w, http.StatusConflict, "cannot delete the admin account")
+		return
 	}
 
 	if _, err := h.DB.ExecContext(r.Context(),

@@ -282,11 +282,6 @@ export const api = {
 			body: JSON.stringify({ username, password, role })
 		}),
 
-	adminUpdateRole: (id: string, role: 'admin' | 'user') =>
-		request<AdminUser>(`/api/v1/admin/users/${encodeURIComponent(id)}`, {
-			method: 'PATCH',
-			body: JSON.stringify({ role })
-		}),
 
 	adminResetPassword: (id: string, password: string) =>
 		request<{ ok: boolean }>(`/api/v1/admin/users/${encodeURIComponent(id)}/password`, {

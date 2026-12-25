@@ -14,7 +14,6 @@
 	// Create-user form
 	let newUsername = $state('');
 	let newPassword = $state('');
-	let newRole = $state<'user' | 'admin'>('user');
 	let creating = $state(false);
 
 	// Guard: only admins belong here. Non-admins get bounced to library.
@@ -48,26 +47,14 @@
 		}
 		creating = true;
 		try {
-			const u = await api.adminCreateUser(uname, newPassword, newRole);
+			const u = await api.adminCreateUser(uname, newPassword, 'user');
 			users = [...users, u];
 			newUsername = '';
 			newPassword = '';
-			newRole = 'user';
 		} catch (err) {
 			error = err instanceof ApiError ? err.message : 'Create failed';
 		} finally {
 			creating = false;
-		}
-	}
-
-	async function changeRole(u: AdminUser, role: 'user' | 'admin'): Promise<void> {
-		if (u.role === role) return;
-		error = null;
-		try {
-			const updated = await api.adminUpdateRole(u.id, role);
-			users = users.map((x) => (x.id === u.id ? updated : x));
-		} catch (err) {
-			error = err instanceof ApiError ? err.message : 'Role change failed';
 		}
 	}
 
@@ -110,7 +97,6 @@
 		<p class="mt-1 text-sm text-ink-muted">Library, users, and system controls.</p>
 	</header>
 
-	<!-- Tab bar -->
 	<nav class="mb-6 flex flex-wrap gap-1 border-b border-line" role="tablist">
 		{#each [['users', 'Users'], ['tracks', 'Tracks'], ['upload', 'Upload'], ['duplicates', 'Duplicates']] as [id, label] (id)}
 			{@const active = tab === id}
@@ -134,10 +120,13 @@
 		</p>
 	{/if}
 
-	<!-- Users tab -->
 	{#if tab === 'users'}
 		<section class="mb-6 rounded-2xl border border-line bg-surface p-4">
 			<p class="font-mono text-[10px] uppercase tracking-[0.2em] text-ink-muted">New user</p>
+			<p class="mt-1 text-xs text-ink-muted">
+				New accounts are always read-only consumers. The admin role is reserved for the
+				bootstrap admin and cannot be granted via the UI.
+			</p>
 			<form onsubmit={createUser} class="mt-3 flex flex-col gap-2 sm:flex-row">
 				<input
 					type="text"
@@ -156,13 +145,6 @@
 					autocomplete="new-password"
 					class="min-w-0 flex-1 rounded-lg border border-line bg-surface-2 px-3 py-2 text-sm text-ink placeholder:text-ink-muted/60 focus:border-accent focus:outline-none"
 				/>
-				<select
-					bind:value={newRole}
-					class="rounded-lg border border-line bg-surface-2 px-3 py-2 text-sm text-ink focus:border-accent focus:outline-none"
-				>
-					<option value="user">user</option>
-					<option value="admin">admin</option>
-				</select>
 				<button
 					type="submit"
 					disabled={creating}
@@ -183,10 +165,17 @@
 					{@const isSelf = auth.current?.id === u.id}
 					<li class="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center">
 						<div class="min-w-0 flex-1">
-							<p class="truncate font-medium text-ink">
-								{u.username}
+							<p class="flex items-center gap-2 truncate font-medium text-ink">
+								<span class="truncate">{u.username}</span>
+								{#if u.role === 'admin'}
+									<span
+										class="rounded-full bg-accent-subtle px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider text-accent"
+									>
+										admin
+									</span>
+								{/if}
 								{#if isSelf}
-									<span class="ml-2 font-mono text-[10px] uppercase tracking-wider text-ink-muted"
+									<span class="font-mono text-[10px] uppercase tracking-wider text-ink-muted"
 										>you</span
 									>
 								{/if}
@@ -194,14 +183,6 @@
 							<p class="truncate font-mono text-[11px] text-ink-muted">{u.id}</p>
 						</div>
 						<div class="flex shrink-0 items-center gap-2">
-							<select
-								value={u.role}
-								onchange={(e) => changeRole(u, e.currentTarget.value as 'admin' | 'user')}
-								class="rounded-lg border border-line bg-surface-2 px-2 py-1 text-xs text-ink focus:border-accent focus:outline-none"
-							>
-								<option value="user">user</option>
-								<option value="admin">admin</option>
-							</select>
 							<button
 								type="button"
 								onclick={() => resetPassword(u)}
@@ -211,7 +192,7 @@
 							</button>
 							<button
 								type="button"
-								disabled={isSelf}
+								disabled={isSelf || u.role === 'admin'}
 								onclick={() => deleteUser(u)}
 								class="rounded-full border border-line px-3 py-1 text-xs text-ink-muted hover:text-ink disabled:opacity-30"
 							>
@@ -224,7 +205,6 @@
 		{/if}
 	{/if}
 
-	<!-- Other tabs — implemented in 5.6b -->
 	{#if tab === 'tracks' || tab === 'upload' || tab === 'duplicates'}
 		<p class="text-sm text-ink-muted">This tab arrives in the next step.</p>
 	{/if}
