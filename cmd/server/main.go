@@ -137,6 +137,7 @@ func run() int {
 	apiHandler := &api.Handler{
 		DB:        database,
 		CoversDir: filepath.Join(cfg.DataDir, "covers"),
+		TrashDir:  filepath.Join(cfg.DataDir, "trash"),
 		MusicRoot: cfg.Library.MusicRoot,
 		Sessions:  sessions,
 		Enrich:    enrichClient,
