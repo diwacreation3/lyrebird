@@ -406,3 +406,40 @@ func TestCoverUnauthenticated(t *testing.T) {
 		t.Errorf("status = %d, want 401", rec.Code)
 	}
 }
+
+func TestListTracksPaginationCoverage(t *testing.T) {
+	mux, cookie, cleanup := setupAPIAuthed(t)
+	defer cleanup()
+
+	seen := map[string]bool{}
+	cursor := ""
+	pages := 0
+	for i := 0; i < 10; i++ {
+		q := "/api/v1/tracks?limit=3"
+		if cursor != "" {
+			q += "&cursor=" + cursor
+		}
+		var resp listResponse
+		code := getJSONAuth(t, mux, cookie, q, &resp)
+		if code != http.StatusOK {
+			t.Fatalf("page %d status = %d", i, code)
+		}
+		pages++
+		for _, tr := range resp.Tracks {
+			if seen[tr.ID] {
+				t.Errorf("duplicate track across pages: %s", tr.ID)
+			}
+			seen[tr.ID] = true
+		}
+		if resp.NextCursor == "" {
+			break
+		}
+		cursor = resp.NextCursor
+	}
+	if len(seen) != 7 {
+		t.Errorf("total unique across %d pages = %d, want 7 (all fixtures)", pages, len(seen))
+	}
+	if pages != 3 {
+		t.Errorf("page count = %d, want 3 (7 items with limit 3)", pages)
+	}
+}

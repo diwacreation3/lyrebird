@@ -30,6 +30,7 @@ type Handler struct {
 	Sessions  *auth.Manager
 	Enrich    *enrich.Client
 	Scanner   *scan.Scanner
+	Version   string
 
 	scanMu sync.Mutex
 }
@@ -81,6 +82,11 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/admin/duplicates", h.requireAdmin(h.adminListDuplicates))
 	mux.HandleFunc("DELETE /api/v1/admin/duplicates/{track_id}", h.requireAdmin(h.adminDeleteDuplicate))
 	mux.HandleFunc("GET /api/v1/sync/changes", h.withAuth(h.syncChanges))
+	mux.HandleFunc("GET /api/v1/sync/manifest", h.withAuth(h.syncManifest))
+
+	// Public: discovery / capability negotiation (no auth). Used by
+	// Kotlin client QR-connect preflight.
+	mux.HandleFunc("GET /api/v1/info", h.getInfo)
 
 	mux.HandleFunc("GET /stream/{id}", h.withAuth(h.stream))
 
@@ -237,7 +243,7 @@ func (h *Handler) listTracks(w http.ResponseWriter, r *http.Request) {
 
 	var nextCursor string
 	if len(out) > limit {
-		nextCursor = out[limit].ID
+		nextCursor = out[limit-1].ID
 		out = out[:limit]
 	}
 	if out == nil {

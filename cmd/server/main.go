@@ -142,6 +142,7 @@ func run() int {
 		Sessions:  sessions,
 		Enrich:    enrichClient,
 		Scanner:   scanner,
+		Version:   version,
 	}
 	apiHandler.Register(mux)
 	staticFS, err := fs.Sub(web.BuildFS, "build")
