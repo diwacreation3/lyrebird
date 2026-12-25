@@ -169,6 +169,15 @@ export interface ProgressResponse {
 	updated_at: number;
 }
 
+export interface ServerInfo {
+	name: string;
+	version: string;
+	sync_contract_version: number;
+	default_port: number;
+	base_url: string;
+	capabilities: string[];
+}
+
 export interface AdminUser {
 	id: string;
 	username: string;
@@ -214,6 +223,8 @@ export interface PatchTrackFields {
 
 export const api = {
 	me: () => request<UserResponse>('/api/v1/auth/me'),
+
+	info: () => request<ServerInfo>('/api/v1/info'),
 
 	login: (username: string, password: string) =>
 		request<UserResponse>('/api/v1/auth/login', {

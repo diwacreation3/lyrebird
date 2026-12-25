@@ -9,15 +9,16 @@ type serverInfo struct {
 	Version             string   `json:"version"`
 	SyncContractVersion int      `json:"sync_contract_version"`
 	DefaultPort         int      `json:"default_port"`
+	BaseURL             string   `json:"base_url"`
 	Capabilities        []string `json:"capabilities"`
 }
 
-// serverInfo — GET /api/v1/info (public, no auth).
+// getInfo — GET /api/v1/info (public, no auth).
 //
-// Static-ish descriptor for client discovery + capability negotiation.
-// Kotlin clients use this for QR-connect preflight: after scanning a QR
-// that encodes {base_url, ...}, hit /info to confirm it's a Lyrebird
-// server and check the sync contract version before attempting login.
+// Discovery + capability negotiation + base_url hint. Clients use this
+// after scanning a QR (or after the user types a URL) to confirm they've
+// reached a Lyrebird server and to check the sync contract version before
+// attempting login.
 func (h *Handler) getInfo(w http.ResponseWriter, r *http.Request) {
 	version := h.Version
 	if version == "" {
@@ -28,12 +29,14 @@ func (h *Handler) getInfo(w http.ResponseWriter, r *http.Request) {
 		Version:             version,
 		SyncContractVersion: 1,
 		DefaultPort:         3699,
+		BaseURL:             h.publicBaseURL(r),
 		Capabilities: []string{
 			"sync/v1",
 			"range-requests",
 			"lyrics/lrc",
 			"resume-positions",
 			"bearer-auth",
+			"qr-connect",
 		},
 	})
 }

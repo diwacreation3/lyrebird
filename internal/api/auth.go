@@ -27,7 +27,8 @@ type userResponse struct {
 }
 
 type authResponse struct {
-	User userResponse `json:"user"`
+	User         userResponse `json:"user"`
+	SessionToken string       `json:"session_token,omitempty"`
 }
 
 type okResponse struct {
@@ -131,9 +132,15 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
 
 	http.SetCookie(w, h.Sessions.Cookie(token, expires))
 	slog.Info("login ok", "username", req.Username, "user_id", userID)
-	writeJSON(w, http.StatusOK, authResponse{
+	resp := authResponse{
 		User: userResponse{ID: userID, Username: req.Username, Role: role},
-	})
+	}
+	// Bearer tokens are for API / mobile clients that can't use cookies.
+	// Web ignores this field and continues to rely on Set-Cookie (HttpOnly).
+	if r.Header.Get("X-Client") == "mobile" {
+		resp.SessionToken = token
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 func (h *Handler) logout(w http.ResponseWriter, r *http.Request) {
