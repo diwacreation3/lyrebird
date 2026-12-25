@@ -140,11 +140,21 @@ export interface ArtistCount {
 export interface TopArtistsResponse {
 	artists: ArtistCount[];
 }
-
 export interface ProgressResponse {
 	track_id: string;
 	position_ms: number;
 	updated_at: number;
+}
+
+export interface AdminUser {
+	id: string;
+	username: string;
+	role: 'admin' | 'user';
+	created_at: number;
+}
+
+export interface AdminListUsersResponse {
+	users: AdminUser[];
 }
 
 export const api = {
@@ -259,8 +269,33 @@ export const api = {
 			body: JSON.stringify({ position_ms: Math.round(positionMs) })
 		}),
 
-	deleteProgress: (trackId: string) =>
+		deleteProgress: (trackId: string) =>
 		request<{ ok: boolean }>(`/api/v1/progress/${encodeURIComponent(trackId)}`, {
+			method: 'DELETE'
+		}),
+
+	adminListUsers: () => request<AdminListUsersResponse>('/api/v1/admin/users'),
+
+	adminCreateUser: (username: string, password: string, role: 'admin' | 'user') =>
+		request<AdminUser>('/api/v1/admin/users', {
+			method: 'POST',
+			body: JSON.stringify({ username, password, role })
+		}),
+
+	adminUpdateRole: (id: string, role: 'admin' | 'user') =>
+		request<AdminUser>(`/api/v1/admin/users/${encodeURIComponent(id)}`, {
+			method: 'PATCH',
+			body: JSON.stringify({ role })
+		}),
+
+	adminResetPassword: (id: string, password: string) =>
+		request<{ ok: boolean }>(`/api/v1/admin/users/${encodeURIComponent(id)}/password`, {
+			method: 'POST',
+			body: JSON.stringify({ password })
+		}),
+
+	adminDeleteUser: (id: string) =>
+		request<{ ok: boolean }>(`/api/v1/admin/users/${encodeURIComponent(id)}`, {
 			method: 'DELETE'
 		})
 };

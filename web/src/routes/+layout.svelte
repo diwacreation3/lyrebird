@@ -37,13 +37,19 @@
 		await goto('/login', { replaceState: true });
 	}
 
-	const NAV = [
-		{ href: '/', label: 'Library' },
-		{ href: '/playlists', label: 'Playlists' },
-		{ href: '/favorites', label: 'Favorites' },
-		{ href: '/history', label: 'History' },
-		{ href: '/settings', label: 'Settings' }
-	];
+		const navItems = $derived.by(() => {
+		const items: { href: string; label: string }[] = [
+			{ href: '/', label: 'Library' },
+			{ href: '/playlists', label: 'Playlists' },
+			{ href: '/favorites', label: 'Favorites' },
+			{ href: '/history', label: 'History' },
+			{ href: '/settings', label: 'Settings' }
+		];
+		if (auth.current?.role === 'admin') {
+			items.push({ href: '/admin', label: 'Admin' });
+		}
+		return items;
+	});
 </script>
 
 <svelte:head>
@@ -58,7 +64,7 @@
 
 				<!-- desktop / tablet: inline nav -->
 				<nav class="hidden items-center gap-4 text-sm sm:flex">
-					{#each NAV as n (n.href)}
+					{#each navItems as n (n.href)}
 						<a
 							href={n.href}
 							class={page.url.pathname === n.href
@@ -116,7 +122,7 @@
 					class="absolute inset-x-0 top-full border-b border-line bg-surface shadow-lg sm:hidden"
 				>
 					<nav class="mx-auto flex max-w-6xl flex-col px-4 py-2">
-						{#each NAV as n (n.href)}
+						{#each navItems as n (n.href)}
 							<a
 								href={n.href}
 								class="rounded-md px-2 py-2.5 text-sm {page.url.pathname === n.href
