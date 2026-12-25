@@ -64,6 +64,18 @@ func (h *Handler) withAuth(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
+// requireAdmin wraps a handler to require a session with role=admin.
+func (h *Handler) requireAdmin(next http.HandlerFunc) http.HandlerFunc {
+	return h.withAuth(func(w http.ResponseWriter, r *http.Request) {
+		sess := SessionFromContext(r.Context())
+		if sess == nil || sess.Role != "admin" {
+			writeError(w, http.StatusForbidden, "admin required")
+			return
+		}
+		next(w, r)
+	})
+}
+
 func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 4096)
 	var req loginRequest

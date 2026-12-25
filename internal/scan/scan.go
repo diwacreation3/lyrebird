@@ -8,7 +8,9 @@ import (
 	"context"
 	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"fmt"
+	"io"
 	"io/fs"
 	"log/slog"
 	"os"
@@ -26,6 +28,7 @@ type Stats struct {
 	FilesDeleted  int
 	CoversWritten int
 	LyricsWritten int
+	HashesWritten int
 	Errors        []string
 	DurationMs    int64
 }
@@ -49,6 +52,12 @@ type Scanner struct {
 	Opts      Options
 }
 
+type fileIdentity struct {
+	size  int64
+	mtime int64
+	hash  string
+}
+
 // Run walks Root and syncs the DB. Blocks until done or ctx is cancelled.
 func (s *Scanner) Run(ctx context.Context) (*Stats, error) {
 	start := time.Now()
@@ -68,9 +77,14 @@ func (s *Scanner) Run(ctx context.Context) (*Stats, error) {
 		}
 	}
 
+	existing, err := s.loadExistingIdentity(ctx)
+	if err != nil {
+		return stats, fmt.Errorf("load existing identity: %w", err)
+	}
+
 	// 1. Collect candidate files from disk.
 	var paths []string
-	err := filepath.WalkDir(s.Root, func(path string, d fs.DirEntry, walkErr error) error {
+	err = filepath.WalkDir(s.Root, func(path string, d fs.DirEntry, walkErr error) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
@@ -103,7 +117,7 @@ func (s *Scanner) Run(ctx context.Context) (*Stats, error) {
 		if end > len(paths) {
 			end = len(paths)
 		}
-		if err := s.indexBatch(ctx, paths[start:end], stats); err != nil {
+		if err := s.indexBatch(ctx, paths[start:end], stats, existing); err != nil {
 			return stats, err
 		}
 	}
@@ -123,13 +137,49 @@ func (s *Scanner) Run(ctx context.Context) (*Stats, error) {
 		"deleted", stats.FilesDeleted,
 		"covers_written", stats.CoversWritten,
 		"lyrics_written", stats.LyricsWritten,
+		"hashes_written", stats.HashesWritten,
 		"errors", len(stats.Errors),
 		"duration_ms", stats.DurationMs,
 	)
 	return stats, nil
 }
 
-func (s *Scanner) indexBatch(ctx context.Context, paths []string, stats *Stats) error {
+func (s *Scanner) loadExistingIdentity(ctx context.Context) (map[string]fileIdentity, error) {
+	rows, err := s.DB.QueryContext(ctx, `
+		SELECT path, size, mtime, COALESCE(content_hash, '')
+		FROM tracks
+		WHERE deleted_at IS NULL
+	`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	m := make(map[string]fileIdentity)
+	for rows.Next() {
+		var path, hash string
+		var size, mtime int64
+		if err := rows.Scan(&path, &size, &mtime, &hash); err != nil {
+			return nil, err
+		}
+		m[path] = fileIdentity{size: size, mtime: mtime, hash: hash}
+	}
+	return m, rows.Err()
+}
+
+func hashFile(path string) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+func (s *Scanner) indexBatch(ctx context.Context, paths []string, stats *Stats, existing map[string]fileIdentity) error {
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin tx: %w", err)
@@ -138,22 +188,23 @@ func (s *Scanner) indexBatch(ctx context.Context, paths []string, stats *Stats) 
 
 	trackStmt, err := tx.PrepareContext(ctx, `
 		INSERT INTO tracks
-			(id, path, size, mtime, format, title, artist, album, album_artist,
+			(id, path, content_hash, size, mtime, format, title, artist, album, album_artist,
 			 track_no, disc_no, year, genre, added_at, updated_at, deleted_at)
 		VALUES
-			(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, strftime('%s','now'), strftime('%s','now'), NULL)
+			(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, strftime('%s','now'), strftime('%s','now'), NULL)
 		ON CONFLICT(path) DO UPDATE SET
+			content_hash = excluded.content_hash,
 			size = excluded.size,
 			mtime = excluded.mtime,
 			format = excluded.format,
-			title = excluded.title,
-			artist = excluded.artist,
-			album = excluded.album,
-			album_artist = excluded.album_artist,
-			track_no = excluded.track_no,
-			disc_no = excluded.disc_no,
-			year = excluded.year,
-			genre = excluded.genre,
+			title = CASE WHEN tracks.locked = 0 THEN excluded.title ELSE tracks.title END,
+			artist = CASE WHEN tracks.locked = 0 THEN excluded.artist ELSE tracks.artist END,
+			album = CASE WHEN tracks.locked = 0 THEN excluded.album ELSE tracks.album END,
+			album_artist = CASE WHEN tracks.locked = 0 THEN excluded.album_artist ELSE tracks.album_artist END,
+			track_no = CASE WHEN tracks.locked = 0 THEN excluded.track_no ELSE tracks.track_no END,
+			disc_no = CASE WHEN tracks.locked = 0 THEN excluded.disc_no ELSE tracks.disc_no END,
+			year = CASE WHEN tracks.locked = 0 THEN excluded.year ELSE tracks.year END,
+			genre = CASE WHEN tracks.locked = 0 THEN excluded.genre ELSE tracks.genre END,
 			updated_at = strftime('%s','now'),
 			deleted_at = NULL
 	`)
@@ -175,8 +226,8 @@ func (s *Scanner) indexBatch(ctx context.Context, paths []string, stats *Stats) 
 		INSERT INTO track_cover (track_id, cover_hash, source)
 		VALUES (?, ?, ?)
 		ON CONFLICT(track_id) DO UPDATE SET
-			cover_hash = excluded.cover_hash,
-			source = excluded.source
+			cover_hash = CASE WHEN track_cover.source = 'manual' THEN track_cover.cover_hash ELSE excluded.cover_hash END,
+			source = CASE WHEN track_cover.source = 'manual' THEN track_cover.source ELSE excluded.source END
 	`)
 	if err != nil {
 		return fmt.Errorf("prepare track_cover upsert: %w", err)
@@ -209,8 +260,21 @@ func (s *Scanner) indexBatch(ctx context.Context, paths []string, stats *Stats) 
 		relPath := normalizePath(s.Root, path)
 		id := trackIDForPath(relPath)
 
+		// Reuse hash when the file hasn't changed since last scan.
+		var hash string
+		if ex, ok := existing[relPath]; ok && ex.size == meta.Size && ex.mtime == meta.Mtime && ex.hash != "" {
+			hash = ex.hash
+		} else {
+			if h, err := hashFile(path); err == nil {
+				hash = h
+				stats.HashesWritten++
+			} else {
+				stats.Errors = append(stats.Errors, fmt.Sprintf("hash %s: %v", relPath, err))
+			}
+		}
+
 		if _, err := trackStmt.ExecContext(ctx,
-			id, relPath, meta.Size, meta.Mtime, meta.Format,
+			id, relPath, nullableString(hash), meta.Size, meta.Mtime, meta.Format,
 			nullableString(meta.Title), nullableString(meta.Artist),
 			nullableString(meta.Album), nullableString(meta.AlbumArtist),
 			nullableInt(meta.TrackNo), nullableInt(meta.DiscNo),
@@ -222,7 +286,7 @@ func (s *Scanner) indexBatch(ctx context.Context, paths []string, stats *Stats) 
 		}
 		stats.FilesIndexed++
 
-		// Cover: write file, upsert row, link track->cover.
+		// Cover
 		if len(meta.Cover) > 0 && s.CoversDir != "" {
 			hash := sha256Hex(meta.Cover)
 			coverPath := filepath.Join(s.CoversDir, hash)
@@ -301,7 +365,6 @@ func (s *Scanner) markDeleted(ctx context.Context, seen map[string]bool, stats *
 	return tx.Commit()
 }
 
-// normalizePath returns root-relative path with forward slashes (portable).
 func normalizePath(root, full string) string {
 	rel, err := filepath.Rel(root, full)
 	if err != nil {
