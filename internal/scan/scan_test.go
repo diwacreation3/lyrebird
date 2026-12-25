@@ -317,3 +317,107 @@ func TestScanSkipsManualCover(t *testing.T) {
 		t.Errorf("manual cover overwritten: hash=%q source=%q", afterHash, afterSource)
 	}
 }
+
+func TestScanComputesContentHash(t *testing.T) {
+	tmp := t.TempDir()
+	work := filepath.Join(tmp, "music")
+	if err := copyDir(fixturesDir(t), work); err != nil {
+		t.Fatalf("copyDir: %v", err)
+	}
+	s, cleanup := setupScanner(t, work)
+	defer cleanup()
+
+	if _, err := s.Run(context.Background()); err != nil {
+		t.Fatalf("scan 1: %v", err)
+	}
+
+	var missing int
+	if err := s.DB.QueryRow(
+		`SELECT COUNT(*) FROM tracks WHERE content_hash IS NULL OR content_hash = ''`,
+	).Scan(&missing); err != nil {
+		t.Fatal(err)
+	}
+	if missing != 0 {
+		t.Errorf("%d tracks without hash after scan", missing)
+	}
+
+	// Copy a fixture → identical bytes → same hash.
+	src := filepath.Join(work, "01-mp3.mp3")
+	data, err := os.ReadFile(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	uploads := filepath.Join(work, "_uploads")
+	if err := os.MkdirAll(uploads, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(uploads, "dup.mp3"), data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := s.Run(context.Background()); err != nil {
+		t.Fatalf("scan 2: %v", err)
+	}
+
+	var h1, h2 string
+	if err := s.DB.QueryRow(`SELECT content_hash FROM tracks WHERE path = '01-mp3.mp3'`).Scan(&h1); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DB.QueryRow(`SELECT content_hash FROM tracks WHERE path = '_uploads/dup.mp3'`).Scan(&h2); err != nil {
+		t.Fatal(err)
+	}
+	if h1 == "" || h2 == "" {
+		t.Errorf("hashes empty: h1=%q h2=%q", h1, h2)
+	}
+	if h1 != h2 {
+		t.Errorf("identical files got different hashes: %q vs %q", h1, h2)
+	}
+}
+
+func TestScanRehashesOnChange(t *testing.T) {
+	tmp := t.TempDir()
+	work := filepath.Join(tmp, "music")
+	if err := copyDir(fixturesDir(t), work); err != nil {
+		t.Fatalf("copyDir: %v", err)
+	}
+	s, cleanup := setupScanner(t, work)
+	defer cleanup()
+
+	if _, err := s.Run(context.Background()); err != nil {
+		t.Fatalf("scan 1: %v", err)
+	}
+	var h1 string
+	if err := s.DB.QueryRow(`SELECT content_hash FROM tracks WHERE path = '01-mp3.mp3'`).Scan(&h1); err != nil {
+		t.Fatal(err)
+	}
+	if h1 == "" {
+		t.Fatal("initial hash empty")
+	}
+
+	// Append a byte — mtime changes and content changes.
+	f, err := os.OpenFile(filepath.Join(work, "01-mp3.mp3"), os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Write([]byte{0}); err != nil {
+		f.Close()
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := s.Run(context.Background()); err != nil {
+		t.Fatalf("scan 2: %v", err)
+	}
+	var h2 string
+	if err := s.DB.QueryRow(`SELECT content_hash FROM tracks WHERE path = '01-mp3.mp3'`).Scan(&h2); err != nil {
+		t.Fatal(err)
+	}
+	if h2 == "" {
+		t.Error("new hash empty")
+	}
+	if h2 == h1 {
+		t.Errorf("hash unchanged after file modification: %q", h2)
+	}
+}
