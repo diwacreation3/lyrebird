@@ -187,6 +187,7 @@ export interface AdminUser {
 
 export interface AdminListUsersResponse {
 	users: AdminUser[];
+	max_users: number;
 }
 
 export interface UploadTrackResponse {

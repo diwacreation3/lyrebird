@@ -22,7 +22,8 @@ type adminUserSummary struct {
 }
 
 type adminListUsersResponse struct {
-	Users []adminUserSummary `json:"users"`
+	Users    []adminUserSummary `json:"users"`
+	MaxUsers int                `json:"max_users"`
 }
 
 type adminCreateUserRequest struct {
@@ -38,6 +39,7 @@ type adminResetPasswordRequest struct {
 const (
 	minPasswordLen = 8
 	maxUsernameLen = 64
+	MaxUsers       = 15
 )
 
 func (h *Handler) adminListUsers(w http.ResponseWriter, r *http.Request) {
@@ -67,7 +69,7 @@ func (h *Handler) adminListUsers(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "rows failed")
 		return
 	}
-	writeJSON(w, http.StatusOK, adminListUsersResponse{Users: out})
+	writeJSON(w, http.StatusOK, adminListUsersResponse{Users: out, MaxUsers: MaxUsers})
 }
 
 func (h *Handler) adminCreateUser(w http.ResponseWriter, r *http.Request) {
@@ -96,6 +98,21 @@ func (h *Handler) adminCreateUser(w http.ResponseWriter, r *http.Request) {
 	// caller gets a clear error rather than silently-dropped intent.
 	if req.Role != "" && req.Role != "user" {
 		writeError(w, http.StatusBadRequest, "new accounts must be role=user (only one admin exists)")
+		return
+	}
+
+	// 15-user cap (anti-SaaS — see LICENSE/README). Admin counts as one of
+	// the 15. Checked before username collision: if we're full, "limit" is
+	// the actionable answer regardless of whether the name collides.
+	var userCount int
+	if err := h.DB.QueryRowContext(r.Context(),
+		`SELECT COUNT(*) FROM users`).Scan(&userCount); err != nil {
+		slog.Error("adminCreateUser count", "err", err)
+		writeError(w, http.StatusInternalServerError, "lookup failed")
+		return
+	}
+	if userCount >= MaxUsers {
+		writeError(w, http.StatusConflict, fmt.Sprintf("user limit reached (%d)", MaxUsers))
 		return
 	}
 

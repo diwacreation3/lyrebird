@@ -4,6 +4,7 @@
 	import { auth } from '#lib/auth.svelte.js';
 
 	let users = $state<AdminUser[]>([]);
+	let maxUsers = $state(15); // default; server sends actual on load
 	let loadingUsers = $state(true);
 	let error = $state<string | null>(null);
 	let newUsername = $state('');
@@ -16,6 +17,7 @@
 		try {
 			const res = await api.adminListUsers();
 			users = res.users;
+			maxUsers = res.max_users;
 		} catch (err) {
 			error = err instanceof ApiError ? err.message : 'Failed to load users';
 		} finally {
@@ -81,11 +83,19 @@
 {/if}
 
 <section class="mb-6 rounded-2xl border border-line bg-surface p-4">
-	<p class="font-mono text-[10px] uppercase tracking-[0.2em] text-ink-muted">New user</p>
+	<div class="flex items-center justify-between gap-2">
+		<p class="font-mono text-[10px] uppercase tracking-[0.2em] text-ink-muted">New user</p>
+		<span class="font-mono text-[11px] tabular-nums text-ink-muted">{users.length} / {maxUsers}</span>
+	</div>
 	<p class="mt-1 text-xs text-ink-muted">
 		New accounts are always read-only consumers. The admin role is reserved for the bootstrap
 		admin and cannot be granted via the UI.
 	</p>
+	{#if users.length >= maxUsers}
+		<p class="mt-2 rounded-md border border-line bg-surface-2 px-3 py-2 text-xs text-ink">
+			User limit reached ({maxUsers}). Remove an account to add a new one.
+		</p>
+	{/if}
 	<form onsubmit={createUser} class="mt-3 flex flex-col gap-2 sm:flex-row">
 		<input
 			type="text"
@@ -106,7 +116,7 @@
 		/>
 		<button
 			type="submit"
-			disabled={creating}
+			disabled={creating || users.length >= maxUsers}
 			class="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-accent-fg disabled:opacity-50"
 		>
 			{creating ? 'Creating…' : 'Create'}

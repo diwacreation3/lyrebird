@@ -4,6 +4,7 @@ package api
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -328,5 +329,92 @@ func TestAdminRoutesUnauthenticated(t *testing.T) {
 		if rec.Code != http.StatusUnauthorized {
 			t.Errorf("%s %s unauth: status = %d, want 401", tc.method, tc.path, rec.Code)
 		}
+	}
+}
+
+func TestAdminCreateUserLimitReached(t *testing.T) {
+	h, mux, cleanup := setupAPI(t)
+	defer cleanup()
+	alice := loginAsAlice(t, mux)
+
+	// setupAPI already has alice = 1 user. Fill to 15 with 14 more.
+	for i := 0; i < MaxUsers-1; i++ {
+		rec := doJSON(t, mux, alice, "POST", "/api/v1/admin/users",
+			fmt.Sprintf(`{"username":"bulk%d","password":"password123"}`, i))
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("user %d creation failed: %d %s", i, rec.Code, rec.Body.String())
+		}
+	}
+
+	// 16th user must be refused with 409 + message.
+	rec := doJSON(t, mux, alice, "POST", "/api/v1/admin/users",
+		`{"username":"overflow","password":"password123"}`)
+	if rec.Code != http.StatusConflict {
+		t.Errorf("overflow status = %d, want 409 (body = %s)", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "limit") {
+		t.Errorf("body = %s, want message containing 'limit'", rec.Body.String())
+	}
+
+	// Confirm count matches MaxUsers — no overflow row created.
+	var count int
+	if err := h.DB.QueryRow(`SELECT COUNT(*) FROM users`).Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != MaxUsers {
+		t.Errorf("users = %d, want %d", count, MaxUsers)
+	}
+
+	// adminListUsers returns max_users = 15.
+	rec = doJSON(t, mux, alice, "GET", "/api/v1/admin/users", "")
+	var resp adminListUsersResponse
+	json.Unmarshal(rec.Body.Bytes(), &resp)
+	if resp.MaxUsers != MaxUsers {
+		t.Errorf("max_users = %d, want %d", resp.MaxUsers, MaxUsers)
+	}
+	if len(resp.Users) != MaxUsers {
+		t.Errorf("users list len = %d, want %d", len(resp.Users), MaxUsers)
+	}
+}
+
+func TestAdminDeleteFreesUserSlot(t *testing.T) {
+	h, mux, cleanup := setupAPI(t)
+	defer cleanup()
+	alice := loginAsAlice(t, mux)
+
+	// Fill to 15.
+	for i := 0; i < MaxUsers-1; i++ {
+		rec := doJSON(t, mux, alice, "POST", "/api/v1/admin/users",
+			fmt.Sprintf(`{"username":"slot%d","password":"password123"}`, i))
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("user %d: %d %s", i, rec.Code, rec.Body.String())
+		}
+	}
+
+	// Overflow blocked.
+	rec := doJSON(t, mux, alice, "POST", "/api/v1/admin/users",
+		`{"username":"nope","password":"password123"}`)
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("overflow status = %d, want 409", rec.Code)
+	}
+
+	// Find a user id to remove (any non-admin).
+	var victim string
+	if err := h.DB.QueryRow(
+		`SELECT id FROM users WHERE username = 'slot0'`).Scan(&victim); err != nil {
+		t.Fatal(err)
+	}
+
+	// Delete one.
+	rec = doJSON(t, mux, alice, "DELETE", "/api/v1/admin/users/"+victim, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("delete status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+
+	// Slot freed — new user creation works again.
+	rec = doJSON(t, mux, alice, "POST", "/api/v1/admin/users",
+		`{"username":"replacement","password":"password123"}`)
+	if rec.Code != http.StatusCreated {
+		t.Errorf("after delete, create status = %d, want 201 (body = %s)", rec.Code, rec.Body.String())
 	}
 }
