@@ -1,12 +1,21 @@
 # syntax=docker/dockerfile:1
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-# ---- build stage ----
+# ---- web build stage ----
+FROM node:22-alpine AS web
+WORKDIR /web
+COPY web/package*.json ./
+RUN npm ci
+COPY web/ ./
+RUN npm run build
+
+# ---- server build stage ----
 FROM golang:1.26.4-alpine AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
+COPY --from=web /web/build ./web/build
 
 ARG VERSION=dev
 RUN CGO_ENABLED=0 GOOS=linux go build \
@@ -21,7 +30,7 @@ COPY --from=build /out/lyrebird /lyrebird
 COPY config.example.yml /etc/lyrebird/config.example.yml
 
 USER nonroot:nonroot
-EXPOSE 8080
+EXPOSE 3699
 
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
   CMD ["/lyrebird", "--healthcheck", "--config", "/etc/lyrebird/config.yml"]

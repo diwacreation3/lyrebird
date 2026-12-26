@@ -4,7 +4,7 @@
 # e.g. LYREBIRD_SERVER_LISTEN=127.0.0.1:9999
 
 server:
-  listen: 0.0.0.0:8080
+  listen: 0.0.0.0:3699
   public_url: ""                       # optional, e.g. https://music.example.com
 
 data_dir: /data                        # writable: db, covers, sessions, cache

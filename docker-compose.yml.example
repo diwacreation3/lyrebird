@@ -17,15 +17,17 @@
 
 services:
   lyrebird:
+    # Docker Hub alternative (same image, same tags):
+    # image: diwacreation3/lyrebird:latest
     image: ghcr.io/diwacreation3/lyrebird:latest
     container_name: lyrebird
     restart: unless-stopped
     ports:
-      - "8080:8080"
+      - "3699:3699"
     environment:
       # Required on first boot (used starting from M2; keep it set).
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?ADMIN_PASSWORD is required}
-      LYREBIRD_SERVER_LISTEN: 0.0.0.0:8080
+      LYREBIRD_SERVER_LISTEN: 0.0.0.0:3699
       # Uncomment for HTTP-only local testing (cookie_secure defaults true):
       # LYREBIRD_AUTH_COOKIE_SECURE: "false"
     volumes:
