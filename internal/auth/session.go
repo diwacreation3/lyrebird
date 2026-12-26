@@ -150,7 +150,16 @@ func (m *Manager) ClearCookie() *http.Cookie {
 
 // TokenFromRequest pulls the raw session token from the incoming request's
 // cookies. Returns "" if the cookie is absent.
+// TokenFromRequest pulls the raw session token from the incoming request.
+// Prefers Authorization: Bearer <token> (API / mobile clients); falls back
+// to the session cookie (web).
+// TokenFromRequest pulls the raw session token from the incoming request.
+// Prefers Authorization: Bearer <token> (API / mobile clients); falls back
+// to the session cookie (web).
 func (m *Manager) TokenFromRequest(r *http.Request) string {
+	if h := r.Header.Get("Authorization"); strings.HasPrefix(h, "Bearer ") {
+		return strings.TrimSpace(strings.TrimPrefix(h, "Bearer "))
+	}
 	c, err := r.Cookie(m.CookieName)
 	if err != nil {
 		return ""

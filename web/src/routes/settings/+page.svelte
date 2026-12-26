@@ -1,5 +1,6 @@
 <script lang="ts">
 	import ThemeSwitcher from '#lib/components/ThemeSwitcher.svelte';
+	import ConnectCard from '#lib/components/ConnectCard.svelte';
 </script>
 
 <svelte:head>
@@ -20,4 +21,6 @@
 			<ThemeSwitcher />
 		</div>
 	</section>
+
+	<ConnectCard />
 </main>

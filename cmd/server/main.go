@@ -139,9 +139,11 @@ func run() int {
 		CoversDir: filepath.Join(cfg.DataDir, "covers"),
 		TrashDir:  filepath.Join(cfg.DataDir, "trash"),
 		MusicRoot: cfg.Library.MusicRoot,
+		PublicURL: cfg.Server.PublicURL,
 		Sessions:  sessions,
 		Enrich:    enrichClient,
 		Scanner:   scanner,
+		Version:   version,
 	}
 	apiHandler.Register(mux)
 	staticFS, err := fs.Sub(web.BuildFS, "build")
