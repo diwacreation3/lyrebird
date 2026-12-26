@@ -24,7 +24,7 @@
 
 {#if cur}
     <div
-        class="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-surface/90 backdrop-blur supports-[backdrop-filter]:bg-surface/70"
+        class="shrink-0 border-t border-line bg-surface/90 backdrop-blur supports-[backdrop-filter]:bg-surface/70"
     >
         <div class="h-0.5 w-full bg-surface-2">
             <div
