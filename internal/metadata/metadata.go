@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 
 // Package metadata extracts tags, embedded/sidecar lyrics, and cover art
 // from audio files. It is a best-effort reader: files with no tags still

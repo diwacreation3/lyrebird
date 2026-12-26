@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 
 // Package web embeds the SvelteKit production build so the Go binary can
 // serve the SPA. The build is generated out-of-band via `npm run build` in

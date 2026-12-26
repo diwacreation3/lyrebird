@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Auth store: current user, login/logout, one-shot session check.
 
 import { api, type UserInfo } from './api.js';

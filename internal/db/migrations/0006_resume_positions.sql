@@ -1,4 +1,4 @@
--- SPDX-License-Identifier: GPL-2.0-or-later
+-- SPDX-License-Identifier: AGPL-3.0-or-later
 -- 0006_resume_positions: per-user, per-track last playback position.
 -- Powers "resume where you left off" and cross-device continue-listening.
 -- Current state (upsert), not an event log — play_history covers that.

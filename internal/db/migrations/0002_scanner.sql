@@ -1,4 +1,4 @@
--- SPDX-License-Identifier: GPL-2.0-or-later
+-- SPDX-License-Identifier: AGPL-3.0-or-later
 -- 0002_scanner: tracks, lyrics, covers, FTS5 search.
 
 CREATE TABLE tracks (

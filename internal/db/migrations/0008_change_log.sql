@@ -1,4 +1,4 @@
--- SPDX-License-Identifier: GPL-2.0-or-later
+-- SPDX-License-Identifier: AGPL-3.0-or-later
 -- 0008_change_log: append-only delta log for client sync.
 --
 -- Every meaningful change to a track (metadata, deletion state, cover,

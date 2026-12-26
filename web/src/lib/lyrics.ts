@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // LRC parser: raw LRC text -> sorted, timestamped lines.
 
 export interface LyricLine {

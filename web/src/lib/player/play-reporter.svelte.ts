@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Watches player/queue state and reports plays (POST /api/v1/play).
 // Accumulates ms_played while playing; flushes on track change, track end,
 // and page unload. Micro-plays under MIN_REPORT_MS are dropped.

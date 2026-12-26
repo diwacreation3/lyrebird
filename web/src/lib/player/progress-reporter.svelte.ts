@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Saves playback position periodically + on pause/track-change/pagehide,
 // clears on natural end. Pairs with queue.playIndex's resume logic.
 

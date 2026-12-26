@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Lyrics store: fetches track detail (carries the LRC) and parses it.
 
 import { api } from '../api.js';
