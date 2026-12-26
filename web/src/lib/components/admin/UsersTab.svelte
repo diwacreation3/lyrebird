@@ -7,6 +7,7 @@
 	let maxUsers = $state(15); // default; server sends actual on load
 	let loadingUsers = $state(true);
 	let error = $state<string | null>(null);
+	let feedback = $state<string | null>(null);
 	let newUsername = $state('');
 	let newPassword = $state('');
 	let creating = $state(false);
@@ -14,6 +15,7 @@
 	async function loadUsers(): Promise<void> {
 		loadingUsers = true;
 		error = null;
+		feedback = null;
 		try {
 			const res = await api.adminListUsers();
 			users = res.users;
@@ -51,9 +53,10 @@
 		const pw = prompt(`New password for ${u.username} (min 8 characters):`);
 		if (!pw) return;
 		error = null;
+		feedback = null;
 		try {
 			await api.adminResetPassword(u.id, pw);
-			alert(`Password reset. All sessions for ${u.username} were invalidated.`);
+			feedback = `Password reset for ${u.username}. All sessions were invalidated.`;
 		} catch (err) {
 			error = err instanceof ApiError ? err.message : 'Reset failed';
 		}
@@ -63,6 +66,7 @@
 		const msg = `Delete user "${u.username}"?\n\nThis permanently removes their playlists, favorites, play history, sessions, and resume positions.`;
 		if (!confirm(msg)) return;
 		error = null;
+		feedback = null;
 		try {
 			await api.adminDeleteUser(u.id);
 			users = users.filter((x) => x.id !== u.id);
@@ -75,6 +79,12 @@
 		void loadUsers();
 	});
 </script>
+
+{#if feedback}
+	<p class="mb-4 rounded-lg border border-line bg-accent-subtle px-3 py-2 text-sm text-ink" role="status">
+		{feedback}
+	</p>
+{/if}
 
 {#if error}
 	<p class="mb-4 rounded-lg border border-line bg-surface-2 px-3 py-2 text-sm text-ink" role="alert">
