@@ -4,6 +4,7 @@
 	import { auth } from '#lib/auth.svelte.js';
 	import { queue } from '#lib/player/queue.svelte.js';
 	import Cover from '#lib/ui/parts/Cover.svelte';
+	import Icon from '#lib/ui/Icon.svelte';
 	import favicon from '#lib/assets/favicon.svg';
 
 	interface Props {
@@ -32,16 +33,21 @@
 	}
 
 	const navItems = $derived.by(() => {
-		const items = [
-			{ href: '/', label: 'Library', icon: 'library' as const },
-			{ href: '/playlists', label: 'Playlists', icon: 'playlists' as const },
-			{ href: '/favorites', label: 'Favorites', icon: 'heart' as const },
-			{ href: '/history', label: 'History', icon: 'history' as const }
+		type NavItem = {
+			href: string;
+			label: string;
+			icon: 'library' | 'playlists' | 'favorites' | 'history' | 'admin' | 'settings';
+		};
+		const items: NavItem[] = [
+			{ href: '/', label: 'Library', icon: 'library' },
+			{ href: '/playlists', label: 'Playlists', icon: 'playlists' },
+			{ href: '/favorites', label: 'Favorites', icon: 'favorites' },
+			{ href: '/history', label: 'History', icon: 'history' }
 		];
 		if (auth.current?.role === 'admin') {
-			items.push({ href: '/admin', label: 'Admin', icon: 'admin' as const });
+			items.push({ href: '/admin', label: 'Admin', icon: 'admin' });
 		}
-		items.push({ href: '/settings', label: 'Settings', icon: 'settings' as const });
+		items.push({ href: '/settings', label: 'Settings', icon: 'settings' });
 		return items;
 	});
 
@@ -142,38 +148,7 @@
 						: 'text-ink-muted hover:bg-surface-2 hover:text-ink'}
 					{collapsed ? 'justify-center' : ''}"
 			>
-				<svg
-					class="size-4 shrink-0"
-					viewBox="0 0 24 24"
-					fill="none"
-					stroke="currentColor"
-					stroke-width="1.75"
-					stroke-linecap="round"
-					stroke-linejoin="round"
-					aria-hidden="true"
-				>
-					{#if item.icon === 'library'}
-						<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" />
-					{:else if item.icon === 'playlists'}
-						<path d="M3 6h13M3 12h9M3 18h5" />
-						<circle cx="17" cy="17" r="3" />
-						<path d="M20 17V8l-3-1" />
-					{:else if item.icon === 'heart'}
-						<path
-							d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"
-						/>
-					{:else if item.icon === 'history'}
-						<circle cx="12" cy="12" r="9" />
-						<path d="M12 7v5l3 2" />
-					{:else if item.icon === 'admin'}
-						<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-					{:else if item.icon === 'settings'}
-						<circle cx="12" cy="12" r="3" />
-						<path
-							d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"
-						/>
-					{/if}
-				</svg>
+				<Icon name={item.icon} class="size-4 shrink-0" />
 				{#if !collapsed}
 					<span class="truncate">{item.label}</span>
 				{/if}
