@@ -59,7 +59,7 @@ admin panel, and sync API.
 - Config file (YAML, strict key validation)
 - Env var overrides (`LYREBIRD_<SECTION>_<KEY>`)
 - Docker image (linux/amd64 + linux/arm64) — published to Docker Hub and ghcr
-- Windows portable `.exe`
+- Windows portable `.exe` — planned for v0.1.x (Docker Desktop on Windows works today)
 - `/healthz` endpoint
 - Reverse-proxy support (`X-Forwarded-Proto` / `X-Forwarded-Host` for QR + `base_url`)
 

@@ -27,7 +27,7 @@
 		<p class="mt-1 text-sm text-ink-muted">Library, users, and system controls.</p>
 	</header>
 
-	<nav class="mb-6 flex flex-wrap gap-1 border-b border-line" role="tablist">
+	<div class="mb-6 flex flex-wrap gap-1 border-b border-line" role="tablist">
 		{#each [['users', 'Users'], ['tracks', 'Tracks'], ['upload', 'Upload'], ['duplicates', 'Duplicates']] as [id, label] (id)}
 			{@const active = tab === id}
 			<button
@@ -42,7 +42,7 @@
 				{label}
 			</button>
 		{/each}
-	</nav>
+	</div>
 
 	{#if tab === 'users'}
 		<UsersTab />
