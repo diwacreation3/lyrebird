@@ -123,3 +123,23 @@ library:
 		t.Fatal("expected error")
 	}
 }
+
+
+// TestExampleConfigParses catches drift between config.example.yml and the
+// parser - e.g. a "30d" duration that time.ParseDuration can't handle.
+func TestExampleConfigParses(t *testing.T) {
+	path := filepath.Join("..", "..", "config.example.yml")
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatalf("config.example.yml failed to parse: %v", err)
+	}
+	if cfg.Server.Listen == "" {
+		t.Error("server.listen empty after loading example")
+	}
+	if cfg.Auth.SessionTTL.Std() != 30*24*time.Hour {
+		t.Errorf("session_ttl = %v, want 30d", cfg.Auth.SessionTTL.Std())
+	}
+	if cfg.Library.ScanInterval.Std() != 6*time.Hour {
+		t.Errorf("scan_interval = %v, want 6h", cfg.Library.ScanInterval.Std())
+	}
+}

@@ -1,0 +1,12 @@
+server:
+  listen: 127.0.0.1:3699
+data_dir: ./data-local
+library:
+  music_root: D:/M20_local_backup/Music
+  scan_on_start: false
+admin:
+  username: admin
+auth:
+  cookie_secure: false
+enrichment:
+  lyrics_provider: lrclib
