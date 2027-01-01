@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/diwacreation3/lyrebird/internal/metadata"
+	"github.com/diwacreation3/lyrebird/internal/enrich"
 )
 
 const (
@@ -75,6 +76,24 @@ func (h *Handler) runScanInBackground() bool {
 			"errors", len(stats.Errors),
 			"duration_ms", stats.DurationMs,
 		)
+
+		// Auto-fetch missing lyrics if provider enabled.
+		if h.Enrich != nil && h.Enrich.Enabled() {
+			slog.Info("auto lyrics fetch: starting")
+			go func() {
+				fetchStats, err := enrich.FetchMissing(context.Background(), h.DB, h.Enrich)
+				if err != nil {
+					slog.Error("auto lyrics fetch", "err", err)
+					return
+				}
+				slog.Info("auto lyrics fetch: done",
+					"total", fetchStats.Total,
+					"fetched", fetchStats.Fetched,
+					"not_found", fetchStats.NotFound,
+					"errors", fetchStats.Errors,
+				)
+			}()
+		}
 	}()
 	return true
 }

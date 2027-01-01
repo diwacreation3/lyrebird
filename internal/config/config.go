@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 
 	"gopkg.in/yaml.v3"
@@ -19,12 +20,37 @@ func (d *Duration) UnmarshalYAML(value *yaml.Node) error {
 	if err := value.Decode(&s); err != nil {
 		return fmt.Errorf("duration must be a string like \"6h\" or \"30s\"")
 	}
-	parsed, err := time.ParseDuration(s)
+	parsed, err := parseDuration(s)
 	if err != nil {
 		return err
 	}
 	*d = Duration(parsed)
 	return nil
+}
+
+// parseDuration parses Go duration strings ("6h", "30s", "1h30m") plus
+// day ("30d") and week ("2w") suffixes that time.ParseDuration doesn't
+// support. Days and weeks are integer-only ("30d", not "30.5d").
+func parseDuration(s string) (time.Duration, error) {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return 0, fmt.Errorf("empty duration")
+	}
+	if strings.HasSuffix(s, "d") {
+		n, err := strconv.Atoi(strings.TrimSuffix(s, "d"))
+		if err != nil {
+			return 0, fmt.Errorf("invalid day count %q: %w", s, err)
+		}
+		return time.Duration(n) * 24 * time.Hour, nil
+	}
+	if strings.HasSuffix(s, "w") {
+		n, err := strconv.Atoi(strings.TrimSuffix(s, "w"))
+		if err != nil {
+			return 0, fmt.Errorf("invalid week count %q: %w", s, err)
+		}
+		return time.Duration(n) * 7 * 24 * time.Hour, nil
+	}
+	return time.ParseDuration(s)
 }
 
 func (d Duration) MarshalYAML() (interface{}, error) {
@@ -90,7 +116,7 @@ func defaultConfig() *Config {
 		},
 		Admin: Admin{Username: "admin"},
 		Enrichment: Enrichment{
-			LyricsProvider: "none",
+			LyricsProvider: "lrclib",
 			CoverProvider:  "none",
 			Timeout:        Duration(5 * time.Second),
 		},
@@ -184,7 +210,7 @@ func applyEnv(c *Config) error {
 	}
 	setDuration := func(dst *Duration) func(string) error {
 		return func(v string) error {
-			d, err := time.ParseDuration(v)
+			d, err := parseDuration(v)
 			if err != nil {
 				return err
 			}

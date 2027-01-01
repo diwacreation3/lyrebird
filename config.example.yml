@@ -19,7 +19,11 @@ admin:
   # password_hash: "$argon2id$..."     # OR use ADMIN_PASSWORD / ADMIN_PASSWORD_FILE env
 
 enrichment:
-  lyrics_provider: none                # none | lrclib
+  # lyrics: none | lrclib
+  # lrclib sends {title, artist, album} to lrclib.net (free, open service)
+  # to search for synced lyrics. Set to "none" to stay fully offline.
+  # When enabled, missing lyrics are fetched automatically after each scan.
+  lyrics_provider: lrclib
   cover_provider: none                 # none | musicbrainz
   timeout: 5s
 

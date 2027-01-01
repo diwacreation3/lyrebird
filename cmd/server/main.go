@@ -98,6 +98,21 @@ func run() int {
 			return 1
 		}
 		printScanStats(stats)
+		// Auto-fetch lyrics if provider enabled.
+		if enrichClient.Enabled() {
+			slog.Info("auto lyrics fetch: starting")
+			fetchStats, err := enrich.FetchMissing(context.Background(), database, enrichClient)
+			if err != nil {
+				slog.Error("auto lyrics fetch", "err", err)
+			} else {
+				slog.Info("auto lyrics fetch: done",
+					"total", fetchStats.Total,
+					"fetched", fetchStats.Fetched,
+					"not_found", fetchStats.NotFound,
+					"errors", fetchStats.Errors,
+				)
+			}
+		}
 		return 0
 	}
 	if *fetchLyrics {
@@ -176,6 +191,21 @@ func run() int {
 				return
 			}
 			printScanStats(stats)
+			// Auto-fetch lyrics if provider enabled.
+			if enrichClient.Enabled() {
+				slog.Info("auto lyrics fetch: starting")
+				fetchStats, err := enrich.FetchMissing(bgCtx, database, enrichClient)
+				if err != nil {
+					slog.Error("auto lyrics fetch", "err", err)
+					return
+				}
+				slog.Info("auto lyrics fetch: done",
+					"total", fetchStats.Total,
+					"fetched", fetchStats.Fetched,
+					"not_found", fetchStats.NotFound,
+					"errors", fetchStats.Errors,
+				)
+			}
 		}()
 	}
 
