@@ -39,8 +39,10 @@ func uploadAudio(t *testing.T, mux *http.ServeMux, cookie *http.Cookie, body []b
 }
 
 func TestUploadLibraryTrack(t *testing.T) {
-	_, mux, cleanup := setupAPI(t)
+	h, mux, cleanup := setupAPI(t)
 	defer cleanup()
+	tempRoot := t.TempDir()
+	h.MusicRoot = tempRoot
 	alice := loginAsAlice(t, mux)
 
 	// Use the mp3 fixture as upload payload.
@@ -68,7 +70,7 @@ func TestUploadLibraryTrack(t *testing.T) {
 	}
 
 	// File landed on disk.
-	onDisk := filepath.Join("..", "..", "testdata", "fixtures", "_uploads", "My Song.mp3")
+	onDisk := filepath.Join(tempRoot, "_uploads", "My Song.mp3")
 	st, err := os.Stat(onDisk)
 	if err != nil {
 		t.Fatalf("uploaded file missing on disk at %s: %v", onDisk, err)
@@ -78,14 +80,13 @@ func TestUploadLibraryTrack(t *testing.T) {
 	}
 
 	// Cleanup: remove the _uploads folder so subsequent tests see a clean state.
-	t.Cleanup(func() {
-		os.RemoveAll(filepath.Join("..", "..", "testdata", "fixtures", "_uploads"))
-	})
 }
 
 func TestUploadLibraryTrackCollision(t *testing.T) {
-	_, mux, cleanup := setupAPI(t)
+	h, mux, cleanup := setupAPI(t)
 	defer cleanup()
+	tempRoot := t.TempDir()
+	h.MusicRoot = tempRoot
 	alice := loginAsAlice(t, mux)
 
 	mp3, err := os.ReadFile(filepath.Join("..", "..", "testdata", "fixtures", "01-mp3.mp3"))
@@ -93,9 +94,6 @@ func TestUploadLibraryTrackCollision(t *testing.T) {
 		t.Fatalf("read fixture: %v", err)
 	}
 
-	t.Cleanup(func() {
-		os.RemoveAll(filepath.Join("..", "..", "testdata", "fixtures", "_uploads"))
-	})
 
 	// First upload.
 	rec := uploadAudio(t, mux, alice, mp3, "same.mp3")
