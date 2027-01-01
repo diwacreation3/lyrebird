@@ -23,11 +23,17 @@ RUN CGO_ENABLED=0 GOOS=linux go build \
       -ldflags="-s -w -X main.version=${VERSION}" \
       -o /out/lyrebird ./cmd/server
 
+# Pre-create runtime dirs owned by the nonroot user (65532) so the image
+# can run without mounted volumes — /data for the DB/covers/trash, /music
+# for the library (empty by default, mounts replace the whole dir).
+RUN mkdir -p /out/rootfs/data /out/rootfs/music && chown -R 65532:65532 /out/rootfs
+
 # ---- runtime stage ----
 FROM gcr.io/distroless/static-debian12:nonroot
 
+COPY --from=build --chown=65532:65532 /out/rootfs/ /
 COPY --from=build /out/lyrebird /lyrebird
-COPY config.example.yml /etc/lyrebird/config.example.yml
+COPY config.example.yml /etc/lyrebird/config.yml
 
 USER nonroot:nonroot
 EXPOSE 3699

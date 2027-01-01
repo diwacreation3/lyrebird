@@ -83,7 +83,7 @@ type Logging struct {
 
 func defaultConfig() *Config {
 	return &Config{
-		Server: Server{Listen: "0.0.0.0:8080"},
+		Server: Server{Listen: "0.0.0.0:3699"},
 		Library: Library{
 			ScanOnStart:  true,
 			ScanInterval: Duration(6 * time.Hour),
