@@ -11,7 +11,8 @@ Published images (identical, pick whichever registry you prefer):
 
 Multi-arch: linux/amd64 + linux/arm64 (works on a Raspberry Pi as-is).
 
-Tags: `latest` = newest tagged release; `vX.Y.Z` = specific version;
+Tags: `latest` = newest tagged release; `X.Y.Z` = specific version (no `v` —
+Docker convention, so git tag `v0.1.0` publishes as image tag `0.1.0`);
 `edge` = newest build from the `release` branch (may be ahead of `latest`).
 
 ~~~bash
