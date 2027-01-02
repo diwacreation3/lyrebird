@@ -28,7 +28,11 @@ class LyricsController {
 	}
 
 	async load(id: string, force = false): Promise<void> {
-		if (!force && this.trackId === id && !this.error) return;
+		// Guard on trackId only - do NOT read `error` here. The page-level
+		// $effect that calls load() would otherwise track `error` as a
+		// dependency, and each failed fetch would re-run the effect, re-enter
+		// load(), clear error, fail again -> infinite loop of 404s.
+		if (!force && this.trackId === id) return;
 		if (force) this.#cache.delete(id);
 
 		this.trackId = id;
