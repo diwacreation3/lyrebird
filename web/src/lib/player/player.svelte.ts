@@ -12,6 +12,7 @@ class PlayerController {
 	error = $state<string | null>(null);
 	volume = $state(1);
 	energy = $state(0);
+	outputLagMs = $state(150);
 	currentSrc = $state<string | null>(null);
 
 	// internal
@@ -25,6 +26,14 @@ class PlayerController {
 	#beforeLoadListeners: Set<() => void> = new Set();
 	#pendingSeek: number | null = null;
 	#attached = false;
+
+	// Lag-compensated position: audio output lags behind currentTime
+	// (device output buffer + playback latency hint). Subtract it so the
+	// lyric highlight matches what the user actually hears.
+	get lyricPosition(): number {
+		const t = this.position - this.outputLagMs / 1000;
+		return t < 0 ? 0 : t;
+	}
 
 	attach(): void {
 		if (this.#attached || typeof window === 'undefined') return;
