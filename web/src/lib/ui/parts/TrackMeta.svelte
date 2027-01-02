@@ -23,7 +23,7 @@
 
 {#if track}
 	<div class="min-w-0">
-		<p class="truncate font-display text-ink {titleSize[size]}">{track.title}</p>
+		<p class="line-clamp-2 font-display text-ink {titleSize[size]}">{track.title}</p>
 		<p class="truncate text-ink-muted {artistSize[size]}">
 			{track.artist}{#if track.album} · {track.album}{/if}
 		</p>
