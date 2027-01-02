@@ -18,3 +18,4 @@ Thumbs.db
 # Test
 coverage.out
 testdata/fixtures/_uploads/
+config.local.yml
